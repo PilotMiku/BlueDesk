@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bluedesk"
-version = "0.2.0"
+version = "0.2.1"
 description = "BlueDesk — cross-platform Bluetooth device manager and control console for Windows and macOS"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "BlueDesk Contributors" }]
 dependencies = [
   "PySide6>=6.10.3,<7",
@@ -18,7 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 windows = ["pycaw>=20240210", "comtypes>=1.2"]
-dev = ["pytest>=9.0.3,<10", "pytest-asyncio>=1.2,<2", "Pillow>=12.3.0,<13", "pip-audit>=2.10", "pip>=26.2", "setuptools>=83.0.0"]
+dev = ["pytest>=9.0.3,<10", "pytest-asyncio>=1.2,<2", "pip-audit>=2.10", "pip>=26.2", "setuptools>=83.0.0"]
 
 [project.scripts]
 bluedesk = "bluedesk.app:main"

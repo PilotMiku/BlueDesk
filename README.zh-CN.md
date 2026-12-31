@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/PilotMiku/BlueDesk/releases">下载 v0.2.0</a> · <a href="#体验演示模式">体验演示模式</a> · <a href="#从源码运行">从源码运行</a> · <a href="LICENSE">MIT 许可证</a>
+  <a href="https://github.com/PilotMiku/BlueDesk/releases">下载 v0.2.1</a> · <a href="#体验演示模式">体验演示模式</a> · <a href="#从源码运行">从源码运行</a> · <a href="LICENSE">MIT 许可证</a>
 </p>
 
 <img src="docs/screenshots/overview-zh.png" width="100%" alt="BlueDesk 主窗口中的模拟设备列表、连接状态和设备控制面板">

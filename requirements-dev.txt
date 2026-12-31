@@ -1,7 +1,6 @@
 -r requirements.txt
 pytest>=9.0.3,<10
 pytest-asyncio>=1.2,<2
-Pillow>=12.3.0,<13
 pip-audit>=2.10
 pip>=26.2
 setuptools>=83.0.0

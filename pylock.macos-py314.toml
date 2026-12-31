@@ -178,17 +178,6 @@ url = "https://pypi.tuna.tsinghua.edu.cn/packages/63/34/ba1c580383c9eada3711951f
 sha256 = "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"
 
 [[packages]]
-name = "pillow"
-version = "12.3.0"
-
-[[packages.wheels]]
-name = "pillow-12.3.0-cp314-cp314-macosx_11_0_arm64.whl"
-url = "https://pypi.tuna.tsinghua.edu.cn/packages/c7/da/32c752228ae345f489e3a42499d817b6c3996da7e8a3bc7a04fc806b243b/pillow-12.3.0-cp314-cp314-macosx_11_0_arm64.whl"
-
-[packages.wheels.hashes]
-sha256 = "e158cb00350dc278f3b91551101aa7d12415a66ebf2c91d8d5ac14e56ddd3ad0"
-
-[[packages]]
 name = "pip"
 version = "26.2.1"
 

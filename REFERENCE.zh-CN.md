@@ -1,5 +1,5 @@
 > [!NOTE]
-> 这里完整保留了 BlueDesk v0.1.0 的中文技术资料。部分命令、界面和打包流程已更新，请以 [v0.2.0 中文首页](README.zh-CN.md) 或 [English README](README.md) 为准。
+> 这里完整保留了 BlueDesk v0.1.0 的中文技术资料。部分命令、界面和打包流程已更新，请以 [v0.2.1 中文首页](README.zh-CN.md) 或 [English README](README.md) 为准。
 
 # BlueDesk · 跨平台蓝牙设备管理与控制台
 

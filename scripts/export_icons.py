@@ -1,52 +1,64 @@
-"""Export the QPainter app icon as PNG/ICO/ICNS for packaging."""
+"""Render the app icon using Qt alone, including a multi-resolution Windows ICO."""
 from __future__ import annotations
 
 import os
-import shutil
-import subprocess
 from pathlib import Path
+import shutil
+import struct
+import subprocess
+import tempfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PIL import Image
+from PySide6.QtCore import QBuffer, QIODevice, Qt
+from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
 
 from bluedesk.ui.icons import make_app_icon
 
 
+def png(image: QImage, size: int) -> bytes:
+    scaled = image.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    buffer = QBuffer()
+    buffer.open(QIODevice.WriteOnly)
+    if not scaled.save(buffer, "PNG"):
+        raise OSError(f"Could not render {size}px icon")
+    return bytes(buffer.data())
+
+
+def windows_icon(image: QImage) -> bytes:
+    # Each directory entry addresses one PNG. ICO encodes 256 pixels as zero.
+    sizes = (16, 32, 48, 64, 128, 256)
+    header = struct.pack("<HHH", 0, 1, len(sizes))
+    offset = len(header) + 16 * len(sizes)
+    entries, images = [], []
+    for size in sizes:
+        data = png(image, size)
+        dimension = size % 256
+        entries.append(struct.pack("<BBBBHHII", dimension, dimension, 0, 0, 1, 32, len(data), offset))
+        images.append(data)
+        offset += len(data)
+    return header + b"".join(entries + images)
+
+
 def main() -> int:
-    app = QApplication([])
-    root = Path(__file__).resolve().parent.parent
-    assets = root / "assets"
+    app = QApplication.instance() or QApplication([])
+    assets = Path(__file__).resolve().parents[1] / "assets"
     assets.mkdir(exist_ok=True)
-
-    png_path = assets / "BlueDesk.png"
-    make_app_icon(1024).save(str(png_path))
-
-    ico_path = assets / "BlueDesk.ico"
-    Image.open(png_path).save(ico_path, sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)])
-
+    image = make_app_icon(1024).toImage()
+    (assets / "BlueDesk.png").write_bytes(png(image, 1024))
+    (assets / "BlueDesk.ico").write_bytes(windows_icon(image))
     if shutil.which("iconutil"):
-        iconset = assets / "BlueDesk.iconset"
-        iconset.mkdir(exist_ok=True)
-        image = Image.open(png_path)
-        for size, name in (
-            (16, "icon_16x16.png"),
-            (32, "icon_16x16@2x.png"),
-            (32, "icon_32x32.png"),
-            (64, "icon_32x32@2x.png"),
-            (128, "icon_128x128.png"),
-            (256, "icon_128x128@2x.png"),
-            (256, "icon_256x256.png"),
-            (512, "icon_256x256@2x.png"),
-            (512, "icon_512x512.png"),
-            (1024, "icon_512x512@2x.png"),
-        ):
-            image.resize((size, size), Image.LANCZOS).save(iconset / name)
-        subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(assets / "BlueDesk.icns")], check=True)
-        shutil.rmtree(iconset)
-
-    print("icons written to", assets)
+        with tempfile.TemporaryDirectory(prefix="bluedesk-icon-") as temp:
+            iconset = Path(temp) / "BlueDesk.iconset"
+            iconset.mkdir()
+            for size in (16, 32, 128, 256, 512):
+                for factor, suffix in ((1, ""), (2, "@2x")):
+                    path = iconset / f"icon_{size}x{size}{suffix}.png"
+                    path.write_bytes(png(image, size * factor))
+            subprocess.run(["iconutil", "-c", "icns", str(iconset),
+                            "-o", str(assets / "BlueDesk.icns")], check=True)
+    print("Icons written to", assets)
     return 0
 
 

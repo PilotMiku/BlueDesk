@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/PilotMiku/BlueDesk/releases">Download v0.2.0</a> · <a href="#try-the-demo">Try the demo</a> · <a href="#run-from-source">Run from source</a> · <a href="LICENSE">MIT license</a>
+  <a href="https://github.com/PilotMiku/BlueDesk/releases">Download v0.2.1</a> · <a href="#try-the-demo">Try the demo</a> · <a href="#run-from-source">Run from source</a> · <a href="LICENSE">MIT license</a>
 </p>
 
 <img src="docs/screenshots/overview-en.png" width="100%" alt="BlueDesk with a list of simulated Bluetooth devices, connection details and device controls">
