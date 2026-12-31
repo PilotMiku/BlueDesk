@@ -20,14 +20,13 @@ from .models import (
     DeviceType,
     LogEntry,
     Telemetry,
-    Transport,
     normalize_name,
 )
 from .platform import PlatformAdapter, PlatformError, get_platform
 from .platform.parsers import system_telemetry
 from .protocols import ProtocolRegistry
 from .scan_service import ScanService
-from .settings import AppSettings, LogStore, SettingsStore
+from .settings import AppSettings, LogStore, SettingsStore, is_demo_device
 from .security import MAX_DEVICES, MAX_NAME_CHARS, NEARBY_TTL, MAX_GATT_BYTES, RateLimiter
 
 
@@ -69,6 +68,7 @@ class AppController(QObject):
         self._mode_generation = 0
         self._demo_volume = 68
         self._paired_loading = False
+        self._first_paired_result = True
         self._closed = False
         self._value_rate = RateLimiter(20)
         self._executor = concurrent.futures.ThreadPoolExecutor(
@@ -90,9 +90,6 @@ class AppController(QObject):
         self.connections.log.connect(self._on_manager_log)
         self._paired_result.connect(self._on_paired_loaded)
 
-        # Demo is an explicit, session-only choice. Old settings cannot trap
-        # a normal launch in simulation mode.
-        self.settings.demo_mode = False
         self._paired_timer = QTimer(self)
         self._paired_timer.setInterval(10000)
         self._paired_timer.timeout.connect(self.load_paired_async)
@@ -104,7 +101,8 @@ class AppController(QObject):
         if demo_mode:
             self.load_demo_devices(auto_connect=True)
         else:
-            self._load_recent()
+            # History can guide selection, but only this session's system
+            # snapshot and BLE discoveries establish which devices are here.
             self.load_paired_async()
             should_scan = self.settings.auto_scan if auto_scan is None else auto_scan
             if should_scan:
@@ -125,6 +123,10 @@ class AppController(QObject):
     @property
     def scanning(self) -> bool:
         return self.scan_service.active
+
+    @property
+    def paired_loading(self) -> bool:
+        return self._paired_loading
 
     @property
     def selected(self) -> Optional[DeviceInfo]:
@@ -197,21 +199,6 @@ class AppController(QObject):
     # ------------------------------------------------------------------
     # device store
     # ------------------------------------------------------------------
-    def _load_recent(self) -> None:
-        for recent in self.settings_store.recent_devices():
-            if recent.metadata.get("demo") or recent.address.startswith("demo:"):
-                continue
-            # Discard aliases persisted by older name-based merging releases.
-            recent.metadata.pop("ble_address", None)
-            recent.metadata.pop("system_address", None)
-            if recent.transport is Transport.DUAL:
-                recent.transport = Transport.BLE if recent.source == "bleak" else Transport.CLASSIC
-            if recent.address and recent.address not in self._devices:
-                recent.connected = False
-                recent.state = ConnectionState.DISCONNECTED
-                recent.source = recent.source or "recent"
-                self._devices[recent.key] = recent
-
     def load_paired_async(self) -> None:
         if self._demo_mode or self._paired_loading or self._closed:
             return
@@ -238,6 +225,8 @@ class AppController(QObject):
             )
         count = 0
         for device in devices or []:
+            if is_demo_device(device):
+                continue
             device.metadata["system_address"] = device.address
             if self._upsert(device):
                 count += 1
@@ -254,6 +243,8 @@ class AppController(QObject):
                 self.device_updated.emit(existing)
         if count:
             self.log("INFO", tr("已加载 %d 个系统配对设备", "Paired devices loaded · %d") % count, category="platform")
+        if count or self._first_paired_result:
+            self._first_paired_result = False
             self.devices_changed.emit()
         self.select_default_if_available()
 
@@ -298,7 +289,7 @@ class AppController(QObject):
             self.devices_changed.emit()
 
     def _on_device_found(self, device: DeviceInfo) -> None:
-        if self._demo_mode or self._closed:
+        if self._demo_mode or self._closed or is_demo_device(device):
             return
         device.name = device.name[:MAX_NAME_CHARS]
         device.metadata = {"advertisement": True}
@@ -321,7 +312,7 @@ class AppController(QObject):
         if device is None:
             return
         self._selected_key = device.key
-        if not device.metadata.get("demo"):
+        if not self._demo_mode:
             self.settings.last_selected = device.address
         self.selection_changed.emit(device)
 
@@ -345,13 +336,11 @@ class AppController(QObject):
         device = self.device(address)
         if device is None:
             return
-        if device.metadata.get("demo"):
+        if self._demo_mode or is_demo_device(device):
             self.status_message.emit(tr("请在真实设备模式中设置默认设备", "Switch to real devices to set a default"))
             return
-        self.settings.default_device = device.address
-        if not device.metadata.get("demo"):
-            self.settings_store.set_default(device.address)
-            self.settings_store.save()
+        self.settings_store.set_default(device.address)
+        self.settings_store.save()
         self.log(
             "INFO",
             tr("已设置默认设备：%s", "Set %s as the default device") % device.display_name,
@@ -398,8 +387,8 @@ class AppController(QObject):
             self._telemetry.clear()
             self._services.clear()
             self._selected_key = ""
+            self._first_paired_result = True
             self.selection_changed.emit(None)
-            self._load_recent()
             self.devices_changed.emit()
             self.mode_changed.emit(False)
             self.log("INFO", tr("已切换至真实设备模式", "Switched to real devices"), category="app")

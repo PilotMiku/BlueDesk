@@ -13,8 +13,30 @@ from PySide6.QtWidgets import QApplication
 
 from bluedesk.i18n import set_language
 from bluedesk.controller import AppController
+from bluedesk.models import ConnectionState, DeviceInfo, DeviceType
+from bluedesk.platform.base import PlatformAdapter
 from bluedesk.ui.main_window import MainWindow
 from bluedesk.ui.theme import apply_theme
+
+
+class ExamplePlatform(PlatformAdapter):
+    """Reproducible overview screenshots with an isolated, synthetic OS snapshot."""
+    system = "macOS" if os.sys.platform == "darwin" else "Windows"
+
+    def paired_devices(self):
+        examples = (
+            ("Arc Keyboard", DeviceType.KEYBOARD, -54, 92),
+            ("Studio Headphones", DeviceType.HEADPHONES, -49, 18),
+            ("Travel Mouse", DeviceType.MOUSE, -41, 68),
+            ("Living Room", DeviceType.SPEAKER, None, 57),
+            ("Orbit Watch", DeviceType.WEARABLE, -69, 31),
+            ("Wireless Controller", DeviceType.GAMEPAD, None, 79),
+        )
+        return [DeviceInfo(
+            address=f"sample-{i}", name=name, device_type=kind, paired=True, rssi=signal,
+            connected=i < 3, state=ConnectionState.CONNECTED if i < 3 else ConnectionState.DISCONNECTED,
+            metadata={"battery": level}, source="sample",
+        ) for i,(name,kind,signal,level) in enumerate(examples)]
 
 
 def main() -> int:
@@ -36,19 +58,28 @@ def capture(args) -> int:
     app = QApplication([])
     set_language(args.language)
     apply_theme(app, args.appearance)
-    controller = AppController(demo_mode=True, auto_scan=False)
+    if args.overview_only:
+        controller = AppController(platform=ExamplePlatform(), auto_scan=False)
+        controller._on_device_found(DeviceInfo(address="sample-6", name="Pocket Audio",
+                                               device_type=DeviceType.SPEAKER, rssi=-73))
+        controller._on_device_found(DeviceInfo(address="sample-7", name="Desk Sensor",
+                                               device_type=DeviceType.UNKNOWN, rssi=-61))
+    else:
+        controller = AppController(demo_mode=True, auto_scan=False)
     window = MainWindow(controller, language=args.language, appearance=args.appearance)
     if args.overview_only:
-        window.resize(1280, 940)
+        window.resize(1280, 884)
     window.show()
     QTest.qWait(1500)
     if args.overview_only:
+        window.navigation.clearFocus()
         target = out / f"overview-{args.language}.png"
         saved = window.grab().save(str(target))
         window.close()
         return 0 if saved else 1
     window.grab().save(str(out / "overview.png"))
 
+    window.navigation.setCurrentIndex(1)
     for address, name in (
         ("demo:wh1000xm5", "audio"),
         ("demo:mxmaster3s", "mouse"),

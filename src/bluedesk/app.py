@@ -21,16 +21,21 @@ from .ui.theme import apply_theme
 
 
 def parse_args(argv=None):
-    parser = argparse.ArgumentParser(description="BlueDesk Bluetooth device manager")
+    parser = argparse.ArgumentParser(description="BlueDesk Bluetooth device manager", allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--demo", action="store_true", help="load simulated devices (no Bluetooth permission required)")
     mode.add_argument("--real", action="store_true", help="use real Bluetooth devices (the default)")
-    parser.add_argument("--no-scan", action="store_true", help="do not start BLE scan automatically")
+    parser.add_argument("--no-scan", action="store_false", dest="auto_scan", default=None,
+                        help="skip automatic BLE scanning for this launch")
     parser.add_argument("--screenshot", metavar="PATH", help="render the UI to PATH and exit (demo unless --real)")
     parser.add_argument("--language", choices=LANGUAGES, help="override the UI language for this launch")
     parser.add_argument("--appearance", choices=("system", "light", "dark"), help="override the appearance for this launch")
     parser.add_argument("--version", action="store_true", help="print version and exit")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    # Screenshots use fixtures unless the caller explicitly requests a live capture.
+    if args.screenshot and not args.real:
+        args.demo = True
+    return args
 
 
 def main(argv=None) -> int:
@@ -50,8 +55,7 @@ def main(argv=None) -> int:
     app.setWindowIcon(QIcon(make_app_icon(256)))
     apply_theme(app, appearance, settings.settings.reduce_motion)
 
-    demo = args.demo or (bool(args.screenshot) and not args.real)
-    controller = AppController(settings_store=settings, demo_mode=demo, auto_scan=(not args.no_scan and not demo))
+    controller = AppController(settings_store=settings, demo_mode=args.demo, auto_scan=args.auto_scan)
 
     def handle_exception(exc_type, exc_value, exc_tb):
         text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))

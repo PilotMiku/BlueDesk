@@ -25,6 +25,21 @@ SETTINGS_FILE = "settings.json"
 LOG_FILE = "bluedeck.jsonl"
 
 
+def is_demo_address(address: str) -> bool:
+    return address.strip().casefold().startswith("demo:")
+
+
+def is_demo_device(device: DeviceInfo) -> bool:
+    # Older records may retain only one of these markers. Names can be shared
+    # with real devices, so they must never determine the mode.
+    return (
+        is_demo_address(device.address)
+        or device.source.strip().casefold() == "demo"
+        or device.platform.strip().casefold() == "demo"
+        or bool(device.metadata.get("demo"))
+    )
+
+
 def app_data_dir() -> Path:
     override = os.environ.get("BLUEDESK_DATA_DIR")
     if override:
@@ -44,7 +59,6 @@ class AppSettings:
     default_device: str = ""
     last_selected: str = ""
     auto_scan: bool = True
-    demo_mode: bool = False
     recent_devices: List[Dict[str, Any]] = field(default_factory=list)
     scan_timeout_seconds: int = 0
     last_filter: str = "all"
@@ -54,6 +68,8 @@ class AppSettings:
     reduce_motion: bool = False
 
     def add_recent(self, device: DeviceInfo) -> None:
+        if is_demo_device(device):
+            return
         data = device.to_dict()
         # Persist only the identity needed for reconnection, not advertisement
         # payloads, system serial numbers, or old connection aliases.
@@ -89,7 +105,6 @@ class SettingsStore:
             default_device=str(raw.get("default_device") or ""),
             last_selected=str(raw.get("last_selected") or ""),
             auto_scan=bool(raw.get("auto_scan", True)),
-            demo_mode=bool(raw.get("demo_mode", False)),
             recent_devices=[],
             scan_timeout_seconds=int(raw.get("scan_timeout_seconds") or 0),
             last_filter=str(raw.get("last_filter") or "all"),
@@ -98,13 +113,24 @@ class SettingsStore:
             appearance=raw["appearance"] if raw.get("appearance") in ("light", "dark") else "system",
             reduce_motion=raw.get("reduce_motion") is True,
         )
+        # Demo mode is session-only. Discard legacy fixtures before stripping
+        # metadata and before applying the real device history limit.
+        demo_addresses = set()
         recent = raw.get("recent_devices")
         if isinstance(recent, list):
-            for item in reversed(recent[:12]):
+            for item in reversed(recent):
                 try:
-                    self.settings.add_recent(DeviceInfo.from_dict(item))
+                    device = DeviceInfo.from_dict(item)
                 except (TypeError, ValueError, AttributeError):
                     continue
+                if is_demo_device(device):
+                    demo_addresses.add(device.key)
+                else:
+                    self.settings.add_recent(device)
+        for key in ("default_device", "last_selected"):
+            address = getattr(self.settings, key)
+            if is_demo_address(address) or address.strip().casefold() in demo_addresses:
+                setattr(self.settings, key, "")
         return self.settings
 
     def save(self) -> None:
@@ -120,7 +146,6 @@ class SettingsStore:
             "default_device": self.settings.default_device,
             "last_selected": self.settings.last_selected,
             "auto_scan": self.settings.auto_scan,
-            "demo_mode": self.settings.demo_mode,
             "recent_devices": self.settings.recent_devices,
             "scan_timeout_seconds": self.settings.scan_timeout_seconds,
             "last_filter": self.settings.last_filter,
@@ -149,7 +174,8 @@ class SettingsStore:
         self.settings.add_recent(device)
 
     def set_default(self, address: str) -> None:
-        self.settings.default_device = address
+        if not is_demo_address(address):
+            self.settings.default_device = address
 
     def recent_devices(self) -> List[DeviceInfo]:
         result: List[DeviceInfo] = []

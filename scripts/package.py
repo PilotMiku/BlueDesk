@@ -10,7 +10,9 @@ import hashlib
 import os
 from pathlib import Path
 import platform
+import plistlib
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -21,6 +23,71 @@ ROOT = Path(__file__).resolve().parents[1]
 MAC = sys.platform == "darwin"
 
 
+# The app is built for one CPU at a time. Universal dependencies can declare
+# different deployment targets in their Intel and Apple silicon slices.
+MACOS_CPUS = {"x86_64": 0x01000007, "arm64": 0x0100000C}
+MH_MAGIC_64 = bytes.fromhex("cffaedfe")
+FAT_ARCH = {bytes.fromhex("cafebabe"): ">5I", bytes.fromhex("cafebabf"): ">IIQQII"}
+
+
+def macho_minimum(data: bytes, cpu: int) -> tuple[int, int, int]:
+    """Read the macOS deployment target from one 64-bit Mach-O slice."""
+    if layout := FAT_ARCH.get(data[:4]):
+        count, = struct.unpack_from(">I", data, 4)
+        for index in range(count):
+            entry = struct.unpack_from(layout, data, 8 + index * struct.calcsize(layout))
+            if entry[0] == cpu:
+                offset, size = entry[2:4]
+                if offset + size > len(data):
+                    raise ValueError("Truncated universal binary")
+                data = data[offset:offset + size]
+                break
+        else:
+            raise ValueError("Missing CPU slice")
+
+    if data[:4] != MH_MAGIC_64 or struct.unpack_from("<I", data, 4)[0] != cpu:
+        raise ValueError("Unexpected Mach-O architecture")
+    count, command_bytes = struct.unpack_from("<II", data, 16)
+    pos = 32  # sizeof(mach_header_64)
+    end = pos + command_bytes
+    if end > len(data):
+        raise ValueError("Truncated Mach-O load commands")
+    for _ in range(count):
+        command, length = struct.unpack_from("<II", data, pos)
+        if length < 8 or pos + length > end:
+            raise ValueError("Invalid Mach-O load command")
+        if command == 0x32 and length >= 24:  # LC_BUILD_VERSION
+            target, version = struct.unpack_from("<II", data, pos + 8)
+            if target == 1:  # PLATFORM_MACOS
+                return version >> 16, version >> 8 & 255, version & 255
+        if command == 0x24 and length >= 16:  # LC_VERSION_MIN_MACOSX
+            version, = struct.unpack_from("<I", data, pos + 8)
+            return version >> 16, version >> 8 & 255, version & 255
+        pos += length
+    raise ValueError("No macOS deployment target")
+
+
+def minimum_macos(folder: Path, arch: str) -> str:
+    """Find the strictest requirement, including extensionless framework binaries."""
+    cpu = MACOS_CPUS[arch]
+    versions = []
+    for path in folder.rglob("*"):
+        if path.is_symlink() or not path.is_file():
+            continue
+        with path.open("rb") as stream:
+            magic = stream.read(4)
+            if magic != MH_MAGIC_64 and magic not in FAT_ARCH:
+                continue
+            try:
+                versions.append(macho_minimum(magic + stream.read(), cpu))
+            except (ValueError, struct.error) as error:
+                raise RuntimeError(f"Invalid {arch} binary {path}: {error}") from error
+    if not versions:
+        raise RuntimeError(f"No Mach-O files in {folder}")
+    major, minor, patch = max(versions)
+    return f"{major}.{minor}" + (f".{patch}" if patch else "")
+
+
 def run(*args: str | Path, **kwargs) -> None:
     subprocess.run(args, check=True, **kwargs)
 
@@ -28,6 +95,11 @@ def run(*args: str | Path, **kwargs) -> None:
 def smoke_test(app: Path, temp: Path) -> None:
     if MAC:
         run("codesign", "--verify", "--deep", "--strict", "--all-architectures", app)
+        required = minimum_macos(app, platform.machine().lower())
+        manifest = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        if manifest.get("LSMinimumSystemVersion") != required:
+            raise RuntimeError(f"Info.plist does not match native binaries requiring macOS {required}")
+        print(f"Verified minimum system version macOS {required}")
         exe = app / "Contents/MacOS/BlueDesk"
     else:
         exe = app / "BlueDesk.exe"

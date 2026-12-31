@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/PilotMiku/BlueDesk/releases">Download v0.2.1</a> · <a href="#try-the-demo">Try the demo</a> · <a href="#run-from-source">Run from source</a> · <a href="LICENSE">MIT license</a>
+  <a href="https://github.com/PilotMiku/BlueDesk/releases">Download v0.3.0</a> · <a href="#device-overview">Device overview</a> · <a href="#run-from-source">Run from source</a> · <a href="LICENSE">MIT license</a>
 </p>
 
 <img src="docs/screenshots/overview-en.png" width="100%" alt="BlueDesk with a list of simulated Bluetooth devices, connection details and device controls">
@@ -26,21 +26,16 @@ Choose a ZIP for your operating system and processor under **Assets** on [GitHub
 
 Local builds use an ad hoc signature on macOS and have no Apple notarization or Windows publisher signature. If your system blocks the download or no build matches your computer, [run from source](#run-from-source).
 
-## Try the demo
+## Device overview
 
-A normal launch lists paired devices and starts a BLE scan. Choose **Try demo** to explore eight simulated devices. To start directly in demo mode without Bluetooth access, launch the extracted app with `--demo`.
+Open BlueDesk to see the devices your computer reports. The app loads paired devices and starts a Bluetooth Low Energy scan by default. If you prefer to scan manually, turn off **Preferences → Scan on launch**.
 
-```sh
-# macOS, after moving the app to Applications
-/Applications/BlueDesk.app/Contents/MacOS/BlueDesk --demo
-```
+- Select **All devices**, **Connected**, **Paired** or **Nearby** to open the matching list. A device can appear in more than one group.
+- **Battery levels** shows the lowest readings first and flags devices at 20% or below. Devices without a reading stay out of this list.
+- Click a device in either list to see its controls. Viewing details does not initiate a connection.
+- Use `Ctrl+1` and `Ctrl+2` for Overview and Devices, or `Ctrl+F` to search. Use Command in place of Ctrl on macOS.
 
-```powershell
-# Windows PowerShell, inside the extracted BlueDesk folder
-.\BlueDesk.exe --demo
-```
-
-Select headphones to try the audio controls, then a wearable to explore **GATT services**. The demo simulates connections, volume and data transfer. **Exit demo and scan** returns to live mode and starts a scan. The next normal launch also uses real devices.
+BlueDesk displays an empty state or a scan error when no devices are available. You can explore eight simulated devices under **Preferences → Preview demo devices**. Choose **Use real devices** to return. Demo mode ends when you quit.
 
 ### Language and appearance
 
@@ -78,7 +73,7 @@ cd BlueDesk
 ```sh
 python3.14 -m venv .venv
 .venv/bin/python -m pip install -e ".[dev]"
-.venv/bin/python -m bluedesk --demo --language en --appearance light
+.venv/bin/python -m bluedesk
 .venv/bin/python -m pytest -q
 ```
 
@@ -87,11 +82,11 @@ python3.14 -m venv .venv
 ```powershell
 py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[windows,dev]"
-.\.venv\Scripts\python.exe -m bluedesk --demo --language en --appearance light
+.\.venv\Scripts\python.exe -m bluedesk
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Omit `--demo` to use real devices. `--no-scan` skips the initial BLE scan while still loading paired devices.
+For a one-time offline preview, add `--demo` to the launch command. `--no-scan` skips the initial BLE scan while still loading paired devices.
 
 ### Package a build
 

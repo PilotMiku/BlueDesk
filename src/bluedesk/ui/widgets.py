@@ -256,7 +256,10 @@ class MetricTile(QFrame):
         p.translate(self.width()-35, 12)
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(accent, 1.65, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        if self.tint == "green":
+        if getattr(self, "mode", "") == "connected":
+            p.drawRoundedRect(QRectF(0, 4, 11, 8), 4, 4)
+            p.drawRoundedRect(QRectF(8, 4, 11, 8), 4, 4)
+        elif self.tint == "green":
             p.drawRoundedRect(QRectF(0, 3, 17, 10), 2, 2)
             p.fillRect(QRectF(2.5, 5.5, 11, 5), accent)
             p.drawLine(19, 7, 19, 9)
@@ -343,7 +346,6 @@ class TagRow(QWidget):
 
 class EmptyState(QWidget):
     scan_requested = Signal()
-    demo_requested = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -361,19 +363,16 @@ class EmptyState(QWidget):
         title.setObjectName("HeroTitle")
         title.setAlignment(Qt.AlignCenter)
         layout.addWidget(title)
-        subtitle = PlainLabel(tr("从左侧列表选择设备，BlueDesk 会按设备类型自动加载控制面板。\n未识别的设备也可以使用通用 GATT、RSSI 与日志功能。", "Select a device in the sidebar to view its controls, signal and activity.\nYou can also explore BlueDesk with simulated devices."))
+        subtitle = PlainLabel(tr("从左侧选择设备查看控制面板。如果没有匹配项，请调整筛选条件。", "Select a device in the sidebar to see its controls. Try clearing filters if the list is empty."))
         subtitle.setObjectName("Muted")
         subtitle.setAlignment(Qt.AlignCenter)
         subtitle.setWordWrap(True)
         layout.addWidget(subtitle)
         buttons = QHBoxLayout()
         buttons.addStretch(1)
-        scan = make_button(tr("扫描附近设备", "Scan nearby"), "primary")
-        scan.clicked.connect(self.scan_requested.emit)
-        demo = make_button(tr("加载演示数据", "Try demo"))
-        demo.clicked.connect(self.demo_requested.emit)
-        buttons.addWidget(scan)
-        buttons.addWidget(demo)
+        self.scan = make_button(tr("扫描附近设备", "Scan nearby"), "primary")
+        self.scan.clicked.connect(self.scan_requested.emit)
+        buttons.addWidget(self.scan)
         buttons.addStretch(1)
         layout.addSpacing(10)
         layout.addLayout(buttons)

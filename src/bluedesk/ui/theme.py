@@ -63,6 +63,10 @@ QLabel#AppSubtitle, QLabel#Muted { color: $muted; }
 QLabel#Faint { color: $faint; font-size: 12px; }
 QLabel#HeroTitle { font-size: 26px; font-weight: 700; }
 QLabel#SectionTitle { font-size: 16px; font-weight: 650; }
+QFrame#SubCard[overview="true"] { background: $tile; border-radius: 18px; border-color: $edge; }
+QFrame#SubCard[overview="true"]:focus { border-color: $blue; }
+QLabel#OverviewCount { font-size: 31px; font-weight: 700; }
+QListView#SummaryList { background: transparent; border: none; outline: none; }
 QLabel#MetricValue { font-size: 26px; font-weight: 700; }
 QLabel#MetricValueSmall { font-size: 22px; font-weight: 680; }
 QLabel#MetricLabel { color: $muted; font-size: 12px; font-weight: 600; }

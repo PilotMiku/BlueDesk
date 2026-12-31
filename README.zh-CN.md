@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/PilotMiku/BlueDesk/releases">下载 v0.2.1</a> · <a href="#体验演示模式">体验演示模式</a> · <a href="#从源码运行">从源码运行</a> · <a href="LICENSE">MIT 许可证</a>
+  <a href="https://github.com/PilotMiku/BlueDesk/releases">下载 v0.3.0</a> · <a href="#设备概览">设备概览</a> · <a href="#从源码运行">从源码运行</a> · <a href="LICENSE">MIT 许可证</a>
 </p>
 
 <img src="docs/screenshots/overview-zh.png" width="100%" alt="BlueDesk 主窗口中的模拟设备列表、连接状态和设备控制面板">
@@ -26,21 +26,16 @@
 
 本地打包脚本在 macOS 上使用临时签名，未做 Apple 公证，Windows 版也没有发布者签名。如果系统阻止打开，或暂无适合本机的安装包，可[从源码运行](#从源码运行)。
 
-## 体验演示模式
+## 设备概览
 
-正常启动时，应用会列出已配对设备并开始 BLE 扫描。点击「演示数据」可体验八台模拟设备。如果想在启动时直接进入演示模式，跳过蓝牙访问，可带上 `--demo` 参数。
+打开 BlueDesk 即可查看这台电脑上的蓝牙设备。默认会读取系统已配对列表并扫描附近的低功耗蓝牙设备。若只想手动扫描，可关闭「偏好设置 → 启动时自动扫描」。
 
-```sh
-# macOS，已将应用拖入「应用程序」
-/Applications/BlueDesk.app/Contents/MacOS/BlueDesk --demo
-```
+- 点击「全部设备」「已连接」「已配对」或「附近设备」进入对应列表。同一设备可能出现在多个分类中。
+- 「设备电量」按电量从低到高排列，20% 及以下会标红，未上报电量的设备不参与排序。
+- 点击列表中的设备即可查看控制面板。查看详情不会主动发起连接。
+- 按 `Ctrl+1` 和 `Ctrl+2` 切换概览和设备，按 `Ctrl+F` 搜索。macOS 使用 Command 键代替 Ctrl。
 
-```powershell
-# Windows PowerShell，在解压后的 BlueDesk 文件夹内运行
-.\BlueDesk.exe --demo
-```
-
-选择耳机试用音频控制，再切换到手环查看「GATT 服务」。演示模式会模拟连接、音量和数据传输。点击「退出演示并扫描」会退出演示并开始扫描。下次正常启动时也会使用真实设备。
+没有设备时，首页会显示当前扫描状态或错误提示。需要试用模拟设备时可选择「偏好设置 → 查看演示设备」，点击「使用真实设备」即可返回。退出应用后不会保留演示模式。
 
 ### 语言和外观
 
@@ -78,7 +73,7 @@ cd BlueDesk
 ```sh
 python3.14 -m venv .venv
 .venv/bin/python -m pip install -e ".[dev]"
-.venv/bin/python -m bluedesk --demo --language zh --appearance dark
+.venv/bin/python -m bluedesk
 .venv/bin/python -m pytest -q
 ```
 
@@ -87,11 +82,11 @@ python3.14 -m venv .venv
 ```powershell
 py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[windows,dev]"
-.\.venv\Scripts\python.exe -m bluedesk --demo --language zh --appearance dark
+.\.venv\Scripts\python.exe -m bluedesk
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-去掉 `--demo` 即可使用真实设备。`--no-scan` 会跳过启动时的 BLE 扫描，仍会读取系统已配对设备。
+需要离线预览时，在启动命令末尾添加 `--demo`。`--no-scan` 会跳过启动时的 BLE 扫描，仍会读取系统已配对设备。
 
 ### 本地打包
 

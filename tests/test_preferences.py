@@ -39,6 +39,8 @@ def test_preferences_live_switch(tmp_path, monkeypatch, qt_application):
     window.show()
     try:
         QTest.qWait(1100)
+        assert window.navigation.currentIndex() == 0
+        window.navigation.setCurrentIndex(1)
         selected = controller.selected
         assert selected and len(controller.devices()) == 8
         window.sidebar.search.setText(selected.display_name[:3])

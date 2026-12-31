@@ -1,4 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
+import runpy
 import sys
 import sysconfig
 import tomllib
@@ -44,16 +45,16 @@ exe = EXE(
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="BlueDesk", upx=False)
 if mac:
-    # The Qt 6.12 wheel targets macOS 14.4. Homebrew's Python can target a newer OS.
-    target = sysconfig.get_config_var("MACOSX_DEPLOYMENT_TARGET") or "0"
-    minimum = max((14, 4), tuple(map(int, (target + ".0").split(".")[:2])))
+    # Inspect the exact files collected for this CPU before PyInstaller signs the app.
+    minimum_macos = runpy.run_path(str(root / "scripts/package.py"))["minimum_macos"]
+    minimum = minimum_macos(Path(coll.name), coll.target_arch)
     app = BUNDLE(
         coll, name="BlueDesk.app", icon=icon, version=version,
         bundle_identifier="io.github.pilotmiku.BlueDesk",
         info_plist={
             "CFBundleVersion": version,
             "CFBundleDevelopmentRegion": "en",
-            "LSMinimumSystemVersion": ".".join(map(str, minimum)),
+            "LSMinimumSystemVersion": minimum,
             "NSBluetoothAlwaysUsageDescription":
                 "BlueDesk uses Bluetooth to discover nearby devices and connect to the devices you select.",
             "NSAppleEventsUsageDescription":
