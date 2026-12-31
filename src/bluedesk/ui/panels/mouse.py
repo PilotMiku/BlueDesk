@@ -5,6 +5,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QButtonGroup, QGridLayout, QHBoxLayout, QPushButton
 
 from ...i18n import tr
+from ..surfaces import FilterStrip
 from ..theme import color
 from ..widgets import PlainLabel as QLabel
 from ...codecs import build_dpi_packet
@@ -34,18 +35,22 @@ class MousePanel(ControlPanel):
         dpi_body.addLayout(current_row)
         self.dpi_group = QButtonGroup(self)
         self.dpi_group.setExclusive(True)
-        dpi_row = QHBoxLayout()
-        dpi_row.setSpacing(7)
+        presets = FilterStrip(self.dpi_group)
+        presets.setAccessibleName(tr("DPI 档位", "DPI presets"))
+        dpi_row = QHBoxLayout(presets)
+        dpi_row.setContentsMargins(3, 3, 3, 3)
+        dpi_row.setSpacing(0)
         for index, value in enumerate((400, 800, 1600, 3200)):
             button = QPushButton(str(value))
-            button.setProperty("variant", "dpi")
+            button.setObjectName("FilterChip")
+            button.setMinimumHeight(24)
             button.setCheckable(True)
             button.setCursor(Qt.PointingHandCursor)
             button.setChecked(value == self._dpi)
             self.dpi_group.addButton(button, index)
             button.clicked.connect(lambda _checked=False, dpi=value: self._choose_dpi(dpi))
             dpi_row.addWidget(button)
-        dpi_body.addLayout(dpi_row)
+        dpi_body.addWidget(presets)
         apply_row = QHBoxLayout()
         self.apply_dpi = make_button(tr("应用 DPI", "Apply DPI"), "primary")
         self.apply_dpi.clicked.connect(self._apply_dpi)

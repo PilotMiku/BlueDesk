@@ -26,6 +26,8 @@ from ..models import DeviceInfo
 from ..i18n import tr, set_language
 from .surfaces import Desktop, SectionTabs
 from .overview import Overview
+from .glass_desktop import GlassDesktop
+from .mac_window import accessibility, configure_window, observe_accessibility
 from .. import __version__
 from .device_detail import DeviceDetail
 from .device_list import Sidebar
@@ -48,6 +50,9 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(QIcon(make_app_icon(256)))
         self.resize(1280, 850)
         self.setMinimumSize(980, 680)
+        self.full_content = configure_window(self)
+        self._configure_theme()
+        observe_accessibility(self, self._apply_preferences)
         self._wire()
         self._build_content()
         QApplication.instance().styleHints().colorSchemeChanged.connect(self._scheme_changed)
@@ -75,7 +80,8 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        layout.addWidget(self._build_topbar())
+        self.controls = self._build_controls()
+        layout.addWidget(self.controls)
 
         body = QWidget()
         body_layout = QHBoxLayout(body)
@@ -107,6 +113,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.pages, 1)
 
         self._build_statusbar()
+        self.glass = GlassDesktop(self, layout)
         self._wire_content()
         self._refresh_devices()
         selected = self.controller.selected
@@ -121,6 +128,7 @@ class MainWindow(QMainWindow):
         self.pages.setCurrentIndex(index)
         if index == 0:
             self.overview.refresh(self.controller.devices())
+            self.glass.sync()
         else:
             self._refresh_devices()
 
@@ -155,6 +163,13 @@ class MainWindow(QMainWindow):
             setattr(self, key, value)
         self._apply_preferences()
 
+    def _configure_theme(self):
+        self.display_options = accessibility()
+        apply_theme(QApplication.instance(), self.appearance,
+                    self.controller.settings.reduce_motion or self.display_options["reduceMotion"],
+                    opaque=self.display_options["reduceTransparency"],
+                    contrast=self.display_options["increaseContrast"])
+
     def _apply_preferences(self):
         # Recreate the localized views around the same running controller. No
         # disconnect, re-scan or hardware command is part of a language switch.
@@ -166,7 +181,7 @@ class MainWindow(QMainWindow):
         old.hide()
         self._status_timer.stop()
         set_language(self.language, QLocale.system().uiLanguages())
-        apply_theme(QApplication.instance(), self.appearance, self.controller.settings.reduce_motion)
+        self._configure_theme()
         self._build_content()
         self.overview.error = error
         self.navigation.setCurrentIndex(page)
@@ -196,7 +211,11 @@ class MainWindow(QMainWindow):
         old.deleteLater()
 
     def _options_menu(self):
+        if self.glass.active:
+            self.glass.host.open_preferences()
+            return
         menu = QMenu(self)
+        menu.setAttribute(Qt.WA_TranslucentBackground)
         menu.setAttribute(Qt.WA_DeleteOnClose)
         settings = self.controller.settings
         for title, key, choices in (
@@ -206,6 +225,7 @@ class MainWindow(QMainWindow):
                 ("light", tr("浅色", "Light")), ("dark", tr("深色", "Dark")))),
         ):
             group = menu.addMenu(title)
+            group.setAttribute(Qt.WA_TranslucentBackground)
             for value, label in choices:
                 action = group.addAction(label)
                 action.setCheckable(True)
@@ -222,40 +242,28 @@ class MainWindow(QMainWindow):
         if not self.controller.demo_mode:
             menu.addSeparator()
             menu.addAction(tr("查看演示设备", "Preview demo devices"), self._load_demo)
-        menu.popup(self.settings_btn.mapToGlobal(self.settings_btn.rect().bottomLeft()))
+        anchor = self.settings_btn.mapToGlobal(self.settings_btn.rect().bottomLeft())
+        menu.popup(anchor)
 
     # ------------------------------------------------------------------
     def _save_auto_scan(self, enabled):
         self.controller.settings.auto_scan = enabled
         self.controller.settings_store.save()
 
-    def _build_topbar(self) -> QWidget:
+    def _build_controls(self) -> QWidget:
         top = QFrame()
         top.setObjectName("TopBar")
-        top.setFixedHeight(78)
+        top.setFixedHeight(66)
         layout = QHBoxLayout(top)
-        layout.setContentsMargins(18, 10, 18, 10)
+        layout.setContentsMargins(92 if self.full_content else 18, 8, 18, 8)
         layout.setSpacing(8)
-
-        logo = QLabel()
-        logo.setPixmap(make_app_icon(42))
-        logo.setFixedSize(42, 42)
-        layout.addWidget(logo)
-        titles = QVBoxLayout()
-        titles.setSpacing(0)
         app_title = QLabel("BlueDesk")
         app_title.setObjectName("AppTitle")
-        subtitle = QLabel(tr("蓝牙设备管理与控制台", "Bluetooth devices"))
-        subtitle.setObjectName("AppSubtitle")
-        titles.addWidget(app_title)
-        titles.addWidget(subtitle)
-        layout.addLayout(titles)
-        layout.addSpacing(14)
-
+        layout.addWidget(app_title)
         self.demo_pill = make_pill(tr("演示模式", "Demo"), "amber")
         self.demo_pill.setVisible(False)
         layout.addWidget(self.demo_pill, 0, Qt.AlignVCenter)
-        subtitle.setToolTip(self.controller.platform_summary() + "\n" + self.controller.platform.permission_hint())
+        app_title.setToolTip(self.controller.platform_summary() + "\n" + self.controller.platform.permission_hint())
         layout.addStretch(1)
 
         self.navigation = SectionTabs()
@@ -332,6 +340,7 @@ class MainWindow(QMainWindow):
         self._refresh_timer.timeout.connect(self._refresh_devices)
 
         QShortcut(QKeySequence("Ctrl+R"), self, activated=self.controller.toggle_scan)
+        QShortcut(QKeySequence("Ctrl+,"), self, activated=self._options_menu)
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self._focus_search)
         QShortcut(QKeySequence("Ctrl+1"), self, activated=lambda: self.navigation.setCurrentIndex(0))
         QShortcut(QKeySequence("Ctrl+2"), self, activated=lambda: self.navigation.setCurrentIndex(1))
@@ -362,6 +371,7 @@ class MainWindow(QMainWindow):
             self.stack.setCurrentWidget(self.detail)
         else:
             self.stack.setCurrentWidget(self.empty)
+        self.glass.sync()
 
     def _device_updated(self, device: DeviceInfo) -> None:
         selected = self.controller.selected
@@ -372,11 +382,13 @@ class MainWindow(QMainWindow):
     def _on_selection(self, device: Optional[DeviceInfo]) -> None:
         if device is None:
             self.stack.setCurrentWidget(self.empty)
+            self.glass.sync()
             return
         self.stack.setCurrentWidget(self.detail)
         self.detail.show_device(device)
         self.sidebar.set_selected(device.key)
         self.detail.tabs.setCurrentIndex(0)
+        self.glass.sync()
 
     def _telemetry_changed(self, address: str, telemetry) -> None:
         self.detail.refresh_telemetry(address)
@@ -407,6 +419,7 @@ class MainWindow(QMainWindow):
         self.status_label.setToolTip(message)
         self.status_label.setStyleSheet("color: %s;" % color("accent"))
         self._status_timer.start(6000)
+        self.glass.sync()
 
     def _show_scan_error(self, message: str) -> None:
         self.overview.error = message
@@ -421,6 +434,7 @@ class MainWindow(QMainWindow):
         self.status_label.setText(tr("BlueDesk 已就绪", "BlueDesk is ready"))
         self.status_label.setToolTip("")
         self.status_label.setStyleSheet("")
+        self.glass.sync()
 
     def _operation_finished(self, message: str, ok: bool) -> None:
         self._show_status(message)

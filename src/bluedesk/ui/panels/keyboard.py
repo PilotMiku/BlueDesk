@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QSlider
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QSlider
 
 from ...i18n import tr
+from ..surfaces import ChoiceBox
 from ..theme import color
 from ..widgets import PlainLabel as QLabel
 from ..widgets import MetricTile, make_button, make_pill
@@ -34,7 +35,7 @@ class KeyboardPanel(ControlPanel):
         self.light_slider.valueChanged.connect(lambda value: self.light_value.setText("%d%%" % value))
         light_body.addWidget(self.light_slider)
         mode_row = QHBoxLayout()
-        self.mode = QComboBox()
+        self.mode = ChoiceBox(tr("背光效果", "Lighting effect"))
         self.mode.addItems([tr("常亮", "Steady"), tr("呼吸", "Breathing"), tr("涟漪", "Ripple"), tr("星光", "Starlight"), tr("关闭", "Off")])
         self.mode.setEnabled(False)
         mode_row.addWidget(self.mode, 1)

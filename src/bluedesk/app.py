@@ -74,12 +74,18 @@ def main(argv=None) -> int:
     if args.screenshot:
         target = os.path.abspath(args.screenshot)
 
+        def finish(ok: bool) -> None:
+            if ok:
+                print("screenshot:", target)
+            window.close()
+            app.exit(0 if ok else 1)
+
         def capture() -> None:
             os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
-            window.grab().save(target)
-            print("screenshot:", target)
-            window.close()
-            app.quit()
+            if window.glass.active and window.navigation.currentIndex() == 0:
+                window.glass.host.save_snapshot(target, finish)
+            else:
+                finish(window.grab().save(target))
 
         QTimer.singleShot(3400, capture)
 

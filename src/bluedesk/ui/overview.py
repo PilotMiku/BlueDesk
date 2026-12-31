@@ -280,13 +280,6 @@ class Overview(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 6, 18, 12)
         layout.setSpacing(14)
-        heading = QHBoxLayout()
-        heading.addWidget(_label(tr("设备概览", "Device overview"), "HeroTitle"))
-        heading.addStretch(1)
-        browse = make_button(tr("查看全部设备", "View all devices"), "ghost")
-        browse.clicked.connect(lambda: self.filter_requested.emit("all"))
-        heading.addWidget(browse)
-        layout.addLayout(heading)
         tiles = QHBoxLayout()
         tiles.setSpacing(12)
         self.tiles = {}
@@ -335,13 +328,15 @@ class Overview(QWidget):
 
     def refresh(self, devices):
         c = self.controller
-        counts = {"all": len(devices), "connected": sum(d.connected for d in devices),
+        self.counts = {"all": len(devices), "connected": sum(d.connected for d in devices),
                   "paired": sum(d.paired for d in devices), "nearby": len(c.filtered_devices(mode="nearby"))}
-        for key, count in counts.items():
+        for key, count in self.counts.items():
             self.tiles[key].set_value(str(count))
         self.body.setCurrentWidget(self.loaded if devices else self.empty)
         self.mark.animate(not devices and c.scanning)
         if not devices:
+            self.devices.rows.replace([])
+            self.batteries.rows.replace([])
             self.description.setToolTip("")
             if self.error:
                 title = tr("扫描未能完成", "Scan unavailable")

@@ -8,7 +8,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QTextCursor
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QFrame,
     QHBoxLayout,
     QLineEdit,
@@ -28,6 +27,7 @@ from ..controller import AppController
 from ..i18n import tr
 from ..models import DeviceInfo, GattCharacteristicInfo, GattServiceInfo
 from ..security import MAX_GATT_BYTES, MAX_OUTPUT_BLOCKS
+from .surfaces import SectionTabs
 from .widgets import PlainLabel as QLabel
 from .widgets import make_button, make_pill
 
@@ -102,9 +102,10 @@ class GattBrowser(QScrollArea):
         layout.addLayout(detail)
 
         editor = QHBoxLayout()
-        self.mode = QComboBox()
-        self.mode.addItems(["HEX", tr("文本", "Text")])
-        self.mode.setMinimumWidth(86)
+        self.mode = SectionTabs(compact=True)
+        self.mode.setAccessibleName(tr("写入格式", "Write format"))
+        self.mode.addTab("HEX")
+        self.mode.addTab(tr("文本", "Text"))
         editor.addWidget(self.mode)
         self.input = QLineEdit()
         self.input.setMaxLength(MAX_GATT_BYTES * 3)

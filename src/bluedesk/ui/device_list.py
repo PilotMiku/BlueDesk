@@ -6,7 +6,6 @@ from typing import List, Optional
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
-    QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -22,10 +21,10 @@ from PySide6.QtWidgets import (
 from .widgets import ElidedLabel, PlainLabel as QLabel
 from ..i18n import tr
 from ..models import ConnectionState, DeviceInfo, DeviceType, Transport
-from .icons import DeviceGlyph
+from .icons import DeviceGlyph, device_type_icon
 from .theme import color
 from .widgets import RssiBars, StatusDot, make_button, make_pill, repolish, plain_tooltip
-from .surfaces import FilterStrip
+from .surfaces import ChoiceBox, FilterStrip
 
 
 class _AddressLabel(QLabel):
@@ -251,8 +250,11 @@ class Sidebar(QFrame):
         chips = QHBoxLayout(self.strip)
         chips.setContentsMargins(3, 3, 3, 3)
         chips.setSpacing(0)
-        for index, (label, mode) in enumerate(
-            ((tr("全部", "All"), "all"), (tr("已配对", "Paired"), "paired"), (tr("附近", "Nearby"), "nearby"), (tr("已连接", "Connected"), "connected"))
+        self.strip.setAccessibleName(tr("设备状态", "Device status"))
+        # Keep the existing IDs across language changes, in the overview's visual order.
+        for index, label, mode in (
+            (0, tr("全部", "All"), "all"), (3, tr("已连接", "Connected"), "connected"),
+            (1, tr("已配对", "Paired"), "paired"), (2, tr("附近", "Nearby"), "nearby"),
         ):
             chip = QToolButton()
             chip.setObjectName("FilterChip")
@@ -269,21 +271,10 @@ class Sidebar(QFrame):
         self.chip_group.idClicked.connect(lambda _id: self.filters_changed.emit())
         layout.addWidget(self.strip)
 
-        self.type_combo = QComboBox()
-        self.type_combo.setAccessibleName(tr("设备类型", "Device type"))
-        self.type_combo.addItem(tr("全部设备类型", "All device types"), None)
-        for device_type in (
-            DeviceType.HEADPHONES,
-            DeviceType.SPEAKER,
-            DeviceType.CAR_AUDIO,
-            DeviceType.MOUSE,
-            DeviceType.KEYBOARD,
-            DeviceType.GAMEPAD,
-            DeviceType.WEARABLE,
-        ):
-            self.type_combo.addItem(device_type.label, device_type)
-        self.type_combo.addItem(DeviceType.PHONE.label, DeviceType.PHONE)
-        self.type_combo.addItem(DeviceType.UNKNOWN.label, DeviceType.UNKNOWN)
+        self.type_combo = ChoiceBox(tr("设备类型", "Device type"))
+        self.type_combo.addItem(device_type_icon(None), tr("全部设备类型", "All device types"), None)
+        for device_type in DeviceType:
+            self.type_combo.addItem(device_type_icon(device_type), device_type.label, device_type)
         self.type_combo.currentIndexChanged.connect(lambda _index: self.filters_changed.emit())
         layout.addWidget(self.type_combo)
 
@@ -336,16 +327,20 @@ class Sidebar(QFrame):
     def query(self) -> str:
         return self.search.text().strip()
 
-    def apply_filter(self, mode: str) -> None:
-        """Replace all filters with one status, publishing a single change."""
+    def set_mode(self, mode: str) -> None:
+        """Select a status without changing the search or device type."""
         buttons = {b.property("mode"): b for b in self.chip_group.buttons()}
         if mode not in buttons:
             raise ValueError(f"Unknown device filter {mode!r}")
+        buttons[mode].setChecked(True)
+
+    def apply_filter(self, mode: str) -> None:
+        """Replace all filters with one status, publishing a single change."""
+        self.set_mode(mode)
         # Let the child controls refresh their own state (e.g. the clear icon).
         with QSignalBlocker(self):
             self.search.clear()
             self.type_combo.setCurrentIndex(0)
-            buttons[mode].setChecked(True)
         self.filters_changed.emit()
 
     def _clear_filters(self) -> None:

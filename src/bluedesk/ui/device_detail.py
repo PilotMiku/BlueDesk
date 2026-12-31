@@ -308,6 +308,7 @@ class DeviceDetail(QWidget):
         if not self.device:
             return
         menu = QMenu(self)
+        menu.setAttribute(Qt.WA_TranslucentBackground)
         menu.addAction(tr("打开系统蓝牙设置", "Bluetooth settings"), self.controller.open_bluetooth_settings)
         menu.addAction(tr("打开声音设置", "Sound settings"), self.controller.open_sound_settings)
         menu.addAction(tr("刷新遥测", "Refresh readings"), lambda: self.controller.refresh_telemetry(self.device.address))

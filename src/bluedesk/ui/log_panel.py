@@ -9,7 +9,6 @@ from typing import List
 from PySide6.QtGui import QFont, QTextCursor
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QFileDialog,
     QHBoxLayout,
     QLineEdit,
@@ -20,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..i18n import tr
+from .surfaces import ChoiceBox
 from .theme import color
 from .widgets import PlainLabel as QLabel
 from ..controller import AppController
@@ -69,7 +69,8 @@ class LogPanel(QWidget):
         self.count_pill = make_pill(_entry_count(len(self._entries)), "blue")
         header.addWidget(self.count_pill)
         header.addStretch(1)
-        self.filter = QComboBox()
+        self.filter = ChoiceBox(tr("日志分类", "Log category"))
+        self.filter.setMinimumWidth(136)
         for code, chinese, english in CATEGORIES:
             self.filter.addItem(tr(chinese, english), code)
         self.filter.currentIndexChanged.connect(self._rebuild)

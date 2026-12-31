@@ -15,6 +15,8 @@ _LIGHT = dict(
     track="rgba(55,93,154,29)", selected="rgba(188,222,255,212)", disabled="#738298",
     ghost="rgba(241,248,255,164)", hint="rgba(53,133,253,24)", tile="rgba(255,255,255,130)", hero="rgba(240,249,255,144)",
     stripe="#f4f8ff", blue="#1472ef", thumb="rgba(55,84,119,90)", ring="#dbe9f6",
+    choice_track="#e1ecfa", choice_edge="#cdddf1", choice_active="#ffffff", choice_ink="#104ea8",
+    choice_hover="#e6f1ff",
 )
 _DARK = dict(
     bg="#0e1a31", text="#f1f6ff", muted="#bdcce1", faint="#a8bbd6", accent="#8bc9ff",
@@ -24,8 +26,11 @@ _DARK = dict(
     track="rgba(10,19,36,82)", selected="rgba(56,126,215,96)", disabled="#8395ae",
     ghost="rgba(177,218,255,24)", hint="rgba(79,160,255,42)", tile="rgba(178,216,255,20)", hero="rgba(21,43,77,154)",
     stripe="#1a2a44", blue="#2478f8", thumb="rgba(155,191,237,90)", ring="#355070",
+    choice_track="#10223d", choice_edge="#344966", choice_active="#b9e7ff", choice_ink="#0b334e",
+    choice_hover="#294869",
 )
 _colors = _LIGHT
+_dark = False
 _reduced = False
 
 
@@ -34,7 +39,7 @@ def color(role: str) -> str:
 
 
 def dark() -> bool:
-    return _colors is _DARK
+    return _dark
 
 
 def reduced_motion() -> bool:
@@ -89,7 +94,7 @@ QPushButton, QToolButton {
 QFrame#TopBar QPushButton { min-height: 26px; padding: 6px 15px; border-radius: 20px; border-color: $edge; }
 QPushButton:hover, QToolButton:hover { background: $card; border-color: $thumb; }
 QPushButton:focus, QToolButton:focus { border-color: $blue; }
-QPushButton[variant="primary"], QPushButton[variant="dpi"]:checked {
+QPushButton[variant="primary"] {
     color: white; font-weight: 600; border: 1px solid rgba(255,255,255,117);
     background: qlineargradient(x1:0, y1:0, x2:0.85, y2:1, stop:0 #148dfc, stop:1 #2459e6);
 }
@@ -97,24 +102,30 @@ QPushButton[variant="primary"]:hover { background: #2479ff; }
 QPushButton[variant="danger"] { background: rgba(247,70,99,36); color: $red; border-color: rgba(246,64,97,60); }
 QPushButton[variant="danger"]:hover { background: rgba(247,70,99,53); }
 QPushButton[variant="media"] { font-size: 17px; border-radius: 17px; padding: 5px 9px; }
-QPushButton[variant="dpi"] { padding: 4px 8px; border-radius: 12px; }
 QPushButton:pressed, QToolButton:pressed { background: $selected; border-color: $blue; color: $text; }
 QPushButton:disabled, QPushButton[variant="primary"]:disabled { color: $disabled; background: $track; border-color: transparent; }
 QPushButton::menu-indicator { image: none; width: 0px; }
-QToolButton#FilterChip { padding: 2px 4px; color: $muted; font-size: 12px; background: transparent; border: none; }
-QToolButton#FilterChip:checked, QToolButton#FilterChip:hover { color: $accent; font-weight: 600; }
-QToolButton#FilterChip:focus { text-decoration: underline; }
+#FilterChip { padding: 2px 3px; color: $muted; font-size: 12px; background: transparent;
+    border-radius: 15px; border: 1px solid transparent; }
+#FilterChip:hover { color: $accent; }
+#FilterChip:checked { color: $choice_ink; font-weight: 650; }
+#FilterChip:focus { border-color: $blue; }
 QToolButton#IconButton { min-height: 26px; min-width: 26px; padding: 1px; border-radius: 14px; font-size: 18px; }
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
     color: $text; background: $field; border: 1px solid $inset; border-radius: 15px;
     padding: 7px 12px; min-height: 18px; selection-background-color: $blue; selection-color: white;
 }
 QLineEdit:focus, QComboBox:focus { border-color: $blue; }
-QComboBox { padding-right: 22px; }
-QComboBox::drop-down { width: 20px; border: none; }
-QComboBox QAbstractItemView, QMenu { background: $raised; border: 1px solid $inset; padding: 5px; }
-QMenu::item { padding: 7px 28px 7px 24px; border-radius: 7px; }
-QMenu::item:selected, QComboBox QAbstractItemView::item:selected { background: $selected; color: $text; }
+QComboBox { combobox-popup: 0; min-height: 22px; padding: 6px 32px 6px 12px; border-radius: 17px;
+    background: $ghost; border-color: $choice_edge; font-weight: 550; }
+QComboBox:hover, QComboBox:on { background: $choice_hover; border-color: $blue; }
+QComboBox:disabled { color: $disabled; background: $track; }
+QComboBox::drop-down { width: 30px; border: none; }
+QComboBox::down-arrow { image: none; }
+QComboBox QAbstractItemView, QMenu { background: $raised; border: 1px solid $choice_edge;
+    border-radius: 16px; padding: 5px; outline: none; }
+QMenu::item { padding: 10px 30px 10px 24px; border-radius: 11px; }
+QMenu::item:selected { background: $choice_hover; color: $text; }
 QMenu::separator { height: 1px; background: $inset; margin: 4px; }
 QTextEdit, QPlainTextEdit, QTextBrowser, QTreeView, QTableWidget {
     background: $field; alternate-background-color: $stripe; border: 1px solid $inset;
@@ -146,10 +157,20 @@ QToolTip { color: $text; background: $raised; padding: 5px; border: 1px solid $i
 """)
 
 
-def apply_theme(app: QApplication, appearance: str = "system", reduce_motion: bool = False) -> None:
-    global _colors, _reduced
+def apply_theme(app: QApplication, appearance: str = "system", reduce_motion: bool = False,
+                *, opaque: bool = False, contrast: bool = False) -> None:
+    global _colors, _reduced, _dark
     system_dark = app.styleHints().colorScheme() == Qt.ColorScheme.Dark
-    _colors = _DARK if appearance == "dark" or (appearance == "system" and system_dark) else _LIGHT
+    _dark = appearance == "dark" or (appearance == "system" and system_dark)
+    _colors = (_DARK if _dark else _LIGHT).copy()
+    if opaque or contrast:
+        for key in ("card", "panel", "field", "ghost", "tile", "hero"):
+            _colors[key] = _colors["raised"]
+    if contrast:
+        ink = "#ffffff" if _dark else "#000000"
+        for key in ("text", "muted", "faint", "edge", "inset", "choice_edge"):
+            _colors[key] = ink
+        _colors.update(choice_active=ink, choice_ink=_colors["raised"])
     _reduced = reduce_motion
     if app.style().objectName().lower() != "fusion" and not app.styleSheet():
         app.setStyle("Fusion")

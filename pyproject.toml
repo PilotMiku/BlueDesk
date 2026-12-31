@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bluedesk"
-version = "0.3.0"
+version = "0.4.0"
 description = "BlueDesk — cross-platform Bluetooth device manager and control console for Windows and macOS"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -25,6 +25,9 @@ bluedesk = "bluedesk.app:main"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
+
+[tool.setuptools.package-data]
+"bluedesk.ui" = ["resources/overview.html"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

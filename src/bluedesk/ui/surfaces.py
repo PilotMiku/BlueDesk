@@ -4,8 +4,8 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import Qt, QRectF, QSize, QVariantAnimation, QPointF
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QLinearGradient, QPen
-from PySide6.QtWidgets import QTabBar, QWidget
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QLinearGradient, QPen, QPolygonF
+from PySide6.QtWidgets import QComboBox, QListView, QStyle, QStyledItemDelegate, QTabBar, QWidget
 
 from .theme import color, dark, reduced_motion
 
@@ -15,6 +15,10 @@ class Desktop(QWidget):
 
     def paintEvent(self, event):
         p = QPainter(self)
+        if self.property("continuous"):
+            p.fillRect(self.rect(), QColor("#101b31" if dark() else "#edf3fb"))
+            p.end()
+            return
         p.setRenderHint(QPainter.Antialiasing)
         p.scale(self.width(), self.height())
         sky = QLinearGradient(0.08, 0, 0.4, 0.95)
@@ -40,6 +44,75 @@ class Desktop(QWidget):
             p.setOpacity(opacity * (.51 if dark() else .9))
             p.fillPath(path, g)
         p.end()
+
+
+class _ChoiceRow(QStyledItemDelegate):
+    """Keep the current value marked while the keyboard moves the highlight."""
+
+    def sizeHint(self, option, index):
+        size = super().sizeHint(option, index)
+        return QSize(size.width() + 46, max(36, size.height() + 8))
+
+    def paint(self, painter, option, index):
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing)
+        row = option.rect.adjusted(1, 1, -1, -1)
+        current = index.row() == self.parent().currentIndex()
+        if option.state & (QStyle.State_Selected | QStyle.State_MouseOver):
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(color("choice_hover")))
+            painter.drawRoundedRect(row, 10, 10)
+        text = row.adjusted(10, 0, -30, 0)
+        icon = index.data(Qt.DecorationRole)
+        if icon:
+            icon.paint(painter, text.left(), text.center().y() - 9, 20, 20)
+            text.adjust(28, 0, 0, 0)
+        if current:
+            font = option.font
+            font.setWeight(font.Weight.DemiBold)
+            painter.setFont(font)
+            x, y = row.right() - 16, row.center().y()
+            painter.setPen(QPen(QColor(color("accent")), 1.9, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            painter.drawPolyline(QPolygonF([QPointF(x-5, y), QPointF(x-1.5, y+4), QPointF(x+5, y-3)]))
+        painter.setPen(QColor(color("accent" if current else "text")))
+        label = painter.fontMetrics().elidedText(index.data(), Qt.ElideRight, text.width())
+        painter.drawText(text, Qt.AlignLeft | Qt.AlignVCenter, label)
+        painter.restore()
+
+
+class ChoiceBox(QComboBox):
+    """A native combo with an explicit disclosure arrow and a roomy popup."""
+
+    def __init__(self, label: str):
+        super().__init__()
+        self.open_menu = None
+        self.setAccessibleName(label)
+        self.setIconSize(QSize(20, 20))
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setMaxVisibleItems(10)
+        view = QListView()
+        view.setMouseTracking(True)
+        view.setUniformItemSizes(True)
+        view.setCursor(Qt.PointingHandCursor)
+        self.setView(view)
+        self.setItemDelegate(_ChoiceRow(self))
+        view.window().setAttribute(Qt.WA_TranslucentBackground)
+
+    def showPopup(self):
+        if self.open_menu and self.open_menu(self):
+            return
+        super().showPopup()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.translate(self.width() - 19, self.height() / 2)
+        ink = QColor(color("accent" if self.isEnabled() else "disabled"))
+        painter.setPen(QPen(ink, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        painter.drawPolyline(QPolygonF([QPointF(-4, -1.5), QPointF(0, 2.5), QPointF(4, -1.5)]))
+        painter.end()
 
 
 class SlidingSelection:
@@ -86,20 +159,16 @@ class SlidingSelection:
         p.setRenderHint(QPainter.Antialiasing)
         bounds = QRectF(self.host.rect()).adjusted(.5, .5, -.5, -.5)
         radius = bounds.height()/2
-        p.setBrush(QColor(11, 25, 46, 97) if dark() else QColor(78, 114, 168, 33))
-        p.setPen(QColor(255, 255, 255, 44 if dark() else 165))
+        p.setBrush(QColor(color("choice_track")))
+        p.setPen(QColor(color("choice_edge")))
         p.drawRoundedRect(bounds, radius, radius)
         if self.rect.isEmpty():
             return
-        g = QLinearGradient(self.rect.topLeft(), self.rect.bottomLeft())
-        g.setColorAt(0, QColor("#548dd3" if dark() else "#ffffff"))
-        g.setColorAt(1, QColor("#27558f" if dark() else "#d8eeff"))
         radius = self.rect.height()/2
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(12, 45, 87, 35))
         p.drawRoundedRect(self.rect.translated(0, 1.25), radius, radius)
-        p.setBrush(g)
-        p.setPen(QPen(QColor(255,255,255,114 if dark() else 245), 1))
+        p.setBrush(QColor(color("choice_active")))
         p.drawRoundedRect(self.rect, radius, radius)
 
 
@@ -124,8 +193,9 @@ class FilterStrip(QWidget):
 
 
 class SectionTabs(QTabBar):
-    def __init__(self):
+    def __init__(self, *, compact=False):
         super().__init__()
+        self.compact = compact
         self.setExpanding(False)
         self.setDrawBase(False)
         self.setUsesScrollButtons(False)
@@ -135,7 +205,10 @@ class SectionTabs(QTabBar):
         self.currentChanged.connect(lambda i: self.selection.select(self._target(i)))
 
     def tabSizeHint(self, index):
-        return QSize(max(110, self.fontMetrics().horizontalAdvance(self.tabText(index)) + 42), 40)
+        label = self.fontMetrics().horizontalAdvance(self.tabText(index))
+        if self.compact:
+            return QSize(max(56, label + 22), 36)
+        return QSize(max(110, label + 42), 40)
 
     def _target(self, index):
         return QRectF(self.tabRect(index)).adjusted(4, 4, -4, -4)
@@ -148,10 +221,10 @@ class SectionTabs(QTabBar):
             font = self.font()
             font.setWeight(font.Weight.DemiBold if active else font.Weight.Medium)
             p.setFont(font)
-            p.setPen(QColor(color("text" if active else "muted")))
+            p.setPen(QColor(color("choice_ink" if active else "muted")))
             p.drawText(self.tabRect(i), Qt.AlignCenter, self.tabText(i))
             if active and self.hasFocus():
-                p.setPen(QPen(QColor(color("accent")), 1, Qt.DotLine))
+                p.setPen(QPen(QColor(color("choice_ink")), 1.5))
                 p.setBrush(Qt.NoBrush)
-                p.drawRoundedRect(self._target(i), 16, 16)
+                p.drawRoundedRect(self._target(i), 15, 15)
         p.end()

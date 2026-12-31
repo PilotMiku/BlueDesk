@@ -8,6 +8,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (
     QColor,
     QFont,
+    QIcon,
     QLinearGradient,
     QPainter,
     QPainterPath,
@@ -18,7 +19,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QWidget
 
 from ..models import DeviceType
-from .theme import dark
+from .theme import color, dark
 
 
 def _pen(color: QColor, width: float) -> QPen:
@@ -120,6 +121,25 @@ def draw_device_glyph(
     else:
         draw_bluetooth_rune(painter, rect.adjusted(4, 4, -4, -4), color, width)
     painter.restore()
+
+
+def device_type_icon(kind: Optional[DeviceType]) -> QIcon:
+    """Compact versions of the device glyphs for the type picker."""
+    image = QPixmap(40, 40)
+    image.setDevicePixelRatio(2)
+    image.fill(Qt.transparent)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.Antialiasing)
+    if kind is None:
+        painter.setPen(_pen(QColor(color("accent")), 1.6))
+        for x in (3, 11.5):
+            for y in (3, 11.5):
+                painter.drawRoundedRect(QRectF(x, y, 5.5, 5.5), 1.6, 1.6)
+    else:
+        ink = QColor(kind.accent)
+        draw_device_glyph(painter, QRectF(0, 0, 20, 20), kind, ink if dark() else ink.darker(155), 1.6)
+    painter.end()
+    return QIcon(image)
 
 
 class DeviceGlyph(QWidget):

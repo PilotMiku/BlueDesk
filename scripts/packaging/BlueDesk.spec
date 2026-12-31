@@ -16,6 +16,8 @@ data = [(str(root / "LICENSE"), "licenses/BlueDesk"),
         (str(resources / "licenses"), "licenses/Qt")]
 if mac:
     data.append((str(resources / "zh-Hans.lproj"), "zh-Hans.lproj"))
+    data.append((str(root / "src/bluedesk/ui/resources/overview.html"), "bluedesk/ui/resources"))
+    data.append((str(root / "glass/LICENSE.liquid-glass"), "licenses/LiquidGlass"))
 
 # Ship the license files supplied by the runtime dependency wheels.
 for dist in distributions():
