@@ -1,0 +1,11 @@
+BlueDesk loads the Qt 6.12.0, PySide6 Essentials 6.12.0 and Shiboken6 6.12.0
+shared libraries dynamically. These libraries are provided by The Qt Company
+Ltd. and other contributors under the GNU Lesser General Public License,
+version 3. See LGPL-3.0.txt and GPL-3.0.txt in this directory.
+
+Qt sources
+https://code.qt.io/cgit/qt/qt5.git/?h=v6.12.0
+https://download.qt.io/archive/qt/6.12/6.12.0/
+
+Qt for Python sources
+https://code.qt.io/cgit/pyside/pyside-setup.git/?h=v6.12.0

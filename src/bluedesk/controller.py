@@ -13,6 +13,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from .async_runner import AsyncRunner
 from .connection_manager import ConnectionManager
 from .demo import demo_devices, jitter_rssi
+from .i18n import tr
 from .models import (
     ConnectionState,
     DeviceInfo,
@@ -109,7 +110,7 @@ class AppController(QObject):
             if should_scan:
                 QTimer.singleShot(1200, self._start_initial_scan)
 
-        self.log("INFO", "BlueDesk 已启动 · %s" % self.platform.system, category="app")
+        self.log("INFO", tr("BlueDesk 已启动 · %s", "BlueDesk started · %s") % self.platform.system, category="app")
         hint = self.platform.permission_hint()
         if hint:
             self.log("INFO", hint, category="permission")
@@ -186,11 +187,11 @@ class AppController(QObject):
         bits = [caps.name]
         bits.append("BLE/GATT")
         if caps.classic_discovery:
-            bits.append("经典蓝牙枚举")
+            bits.append(tr("经典蓝牙枚举", "Classic"))
         if caps.absolute_volume:
-            bits.append("系统音量")
+            bits.append(tr("系统音量", "Volume"))
         if caps.media_keys:
-            bits.append("媒体键")
+            bits.append(tr("媒体键", "Media keys"))
         return " · ".join(bits)
 
     # ------------------------------------------------------------------
@@ -230,7 +231,11 @@ class AppController(QObject):
         if self._demo_mode or self._closed:
             return
         if error:
-            self.log("WARN", "读取系统配对设备失败：%s" % error, category="platform")
+            self.log(
+                "WARN",
+                tr("读取系统配对设备失败：%s", "Could not load paired devices. %s") % error,
+                category="platform",
+            )
         count = 0
         for device in devices or []:
             device.metadata["system_address"] = device.address
@@ -248,7 +253,7 @@ class AppController(QObject):
                     self._telemetry.pop(existing.address, None)
                 self.device_updated.emit(existing)
         if count:
-            self.log("INFO", "已加载 %d 个系统配对设备" % count, category="platform")
+            self.log("INFO", tr("已加载 %d 个系统配对设备", "Paired devices loaded · %d") % count, category="platform")
             self.devices_changed.emit()
         self.select_default_if_available()
 
@@ -341,14 +346,18 @@ class AppController(QObject):
         if device is None:
             return
         if device.metadata.get("demo"):
-            self.status_message.emit("请在真实设备模式中设置默认设备")
+            self.status_message.emit(tr("请在真实设备模式中设置默认设备", "Switch to real devices to set a default"))
             return
         self.settings.default_device = device.address
         if not device.metadata.get("demo"):
             self.settings_store.set_default(device.address)
             self.settings_store.save()
-        self.log("INFO", "已设置默认设备：%s" % device.display_name, address=device.address)
-        self.status_message.emit("已设为默认设备")
+        self.log(
+            "INFO",
+            tr("已设置默认设备：%s", "Set %s as the default device") % device.display_name,
+            address=device.address,
+        )
+        self.status_message.emit(tr("已设为默认设备", "Default device set"))
         self.devices_changed.emit()
 
     def is_default(self, address: str) -> bool:
@@ -369,7 +378,7 @@ class AppController(QObject):
         self._selected_key = ""
         for device in demo_devices():
             self._upsert(device)
-        self.log("INFO", "演示模式已启用：设备与数据均为模拟值", category="demo")
+        self.log("INFO", tr("演示模式已启用：设备与数据均为模拟值", "Demo mode uses simulated devices and data"), category="demo")
         devices = self.devices()
         if devices:
             self.select(devices[0].address)
@@ -393,7 +402,7 @@ class AppController(QObject):
             self._load_recent()
             self.devices_changed.emit()
             self.mode_changed.emit(False)
-            self.log("INFO", "已切换至真实设备模式", category="app")
+            self.log("INFO", tr("已切换至真实设备模式", "Switched to real devices"), category="app")
         self.load_paired_async()
         if scan:
             # Let any previous scanner finish stopping before restarting.
@@ -425,7 +434,7 @@ class AppController(QObject):
             self.use_real_devices()
             return
         self.load_paired_async()
-        self.log("INFO", "开始 BLE 扫描", category="scan")
+        self.log("INFO", tr("开始 BLE 扫描", "Started BLE scan"), category="scan")
         self.scan_service.start()
 
     def stop_scan(self) -> None:
@@ -455,14 +464,24 @@ class AppController(QObject):
         if device.connected:
             self.disconnect_device(address)
             return
-        self.log("INFO", "请求连接：%s" % device.display_name, address=device.address, category="connect")
+        self.log(
+            "INFO",
+            tr("请求连接：%s", "Requested a connection to %s") % device.display_name,
+            address=device.address,
+            category="connect",
+        )
         self.connections.connect_device(device)
 
     def disconnect_device(self, address: str) -> None:
         device = self.device(address)
         if device is None:
             return
-        self.log("INFO", "请求断开：%s" % device.display_name, address=device.address, category="connect")
+        self.log(
+            "INFO",
+            tr("请求断开：%s", "Requested disconnection from %s") % device.display_name,
+            address=device.address,
+            category="connect",
+        )
         self.connections.disconnect_device(device)
 
     def toggle_connection(self, address: str) -> None:
@@ -500,7 +519,12 @@ class AppController(QObject):
     def _on_services(self, address: str, services: list) -> None:
         self._services[address] = services
         self.services_changed.emit(address, services)
-        self.log("INFO", "GATT 服务已更新：%d 个服务" % len(services), address=address, category="gatt")
+        self.log(
+            "INFO",
+            tr("GATT 服务已更新：%d 个服务", "GATT services updated · %d") % len(services),
+            address=address,
+            category="gatt",
+        )
 
     def _on_telemetry(self, address: str, telemetry: Telemetry) -> None:
         if self.device(address) is None:
@@ -521,7 +545,7 @@ class AppController(QObject):
         self.connections.refresh_telemetry(device)
         if not device.metadata.get("demo") and not self.connections.has_gatt_connection(address):
             self.load_paired_async()
-        self.log("INFO", "刷新遥测数据", address=address, category="gatt")
+        self.log("INFO", tr("刷新遥测数据", "Refreshing device data"), address=address, category="gatt")
 
     # ------------------------------------------------------------------
     # GATT operations
@@ -577,26 +601,29 @@ class AppController(QObject):
         try:
             self.platform.set_output_volume(value)
             self.volume_changed.emit(value)
-            self.log("INFO", "系统输出音量设为 %d%%" % value, category="audio")
+            self.log("INFO", tr("系统输出音量设为 %d%%", "System output volume set to %d%%") % value, category="audio")
         except PlatformError as exc:
             self.log("ERROR", str(exc), category="audio")
             self.status_message.emit(str(exc))
 
     def set_muted(self, muted: bool) -> None:
         if self._demo_mode:
-            self.status_message.emit("演示模式：已%s静音" % ("开启" if muted else "关闭"))
+            self.status_message.emit(
+                tr("演示模式：已开启静音", "Demo · Muted") if muted else tr("演示模式：已关闭静音", "Demo · Unmuted")
+            )
             return
         try:
             self.platform.set_output_muted(muted)
-            self.log("INFO", "系统静音：%s" % ("开" if muted else "关"), category="audio")
+            message = tr("系统静音：开", "System muted") if muted else tr("系统静音：关", "System unmuted")
+            self.log("INFO", message, category="audio")
         except PlatformError as exc:
             self.log("ERROR", str(exc), category="audio")
             self.status_message.emit(str(exc))
 
     def media_command(self, command: str) -> None:
         if self._demo_mode:
-            self.log("INFO", "演示模式：媒体指令 %s" % command, category="audio")
-            self.status_message.emit("演示模式：已模拟媒体指令")
+            self.log("INFO", tr("演示模式：媒体指令 %s", "Demo media command · %s") % command, category="audio")
+            self.status_message.emit(tr("演示模式：已模拟媒体指令", "Demo · Simulated a media command"))
             return
         ok, message = self.platform.media_command(command)
         self.log("INFO" if ok else "ERROR", message, category="audio")
@@ -621,8 +648,13 @@ class AppController(QObject):
             device.name = name
             self.device_updated.emit(device)
             self.devices_changed.emit()
-            self.log("INFO", "演示模式：设备已重命名为 %s" % name, address=address, category="demo")
-            self.status_message.emit("演示模式：名称已更新")
+            self.log(
+                "INFO",
+                tr("演示模式：设备已重命名为 %s", "Demo · Renamed the device to %s") % name,
+                address=address,
+                category="demo",
+            )
+            self.status_message.emit(tr("演示模式：名称已更新", "Demo · Name updated"))
             return
         if device.is_ble and device.connected:
             self.connections.rename_ble_device(address, name)
@@ -665,12 +697,12 @@ class AppController(QObject):
             self.log_store.export_json(target, include_sensitive)
         else:
             self.log_store.export_text(target, include_sensitive)
-        self.log("INFO", "日志已导出：%s" % target, category="log")
-        self.status_message.emit("日志已导出")
+        self.log("INFO", tr("日志已导出：%s", "Log exported to %s") % target, category="log")
+        self.status_message.emit(tr("日志已导出", "Log exported"))
 
     def clear_logs(self) -> None:
         self.log_store.clear()
-        self.status_message.emit("日志已清空")
+        self.status_message.emit(tr("日志已清空", "Log cleared"))
 
     # ------------------------------------------------------------------
     def shutdown(self) -> None:

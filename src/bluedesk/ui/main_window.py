@@ -2,17 +2,17 @@
 from __future__ import annotations
 
 import base64
-from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QTimer, Qt
-from PySide6.QtGui import QIcon, QKeySequence, QPixmap, QShortcut
+from PySide6.QtCore import QLocale, QTimer, Qt
+from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
     QHBoxLayout,
     QMainWindow,
-    QPushButton,
+    QMenu,
+    QSizePolicy,
     QSplitter,
     QStackedWidget,
     QStatusBar,
@@ -23,17 +23,18 @@ from PySide6.QtWidgets import (
 from .widgets import PlainLabel as QLabel
 from ..controller import AppController
 from ..models import DeviceInfo
-from ..settings import app_data_dir
+from ..i18n import tr, set_language
+from .surfaces import Desktop
 from .. import __version__
 from .device_detail import DeviceDetail
 from .device_list import Sidebar
 from .icons import make_app_icon
-from .theme import ACCENT, MUTED, apply_theme
+from .theme import color, apply_theme
 from .widgets import EmptyState, StatusDot, make_button, make_pill, repolish
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, controller: AppController, parent=None) -> None:
+    def __init__(self, controller: AppController, parent=None, *, language=None, appearance=None) -> None:
         super().__init__(parent)
         self.controller = controller
         self._shutdown_done = False
@@ -41,48 +42,14 @@ class MainWindow(QMainWindow):
         self._status_timer.setSingleShot(True)
         self._status_timer.timeout.connect(self._reset_status)
 
-        self.setWindowTitle("BlueDesk · 蓝牙设备管理与控制")
+        self.language = language or controller.settings.language
+        self.appearance = appearance or controller.settings.appearance
         self.setWindowIcon(QIcon(make_app_icon(256)))
-        self.resize(1240, 820)
+        self.resize(1280, 850)
         self.setMinimumSize(980, 680)
-
-        root = QWidget()
-        root.setObjectName("Root")
-        self.setCentralWidget(root)
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-
-        layout.addWidget(self._build_topbar())
-
-        body = QWidget()
-        body_layout = QHBoxLayout(body)
-        body_layout.setContentsMargins(14, 12, 14, 10)
-        body_layout.setSpacing(11)
-        self.sidebar = Sidebar()
-        self.detail = DeviceDetail(controller)
-        self.empty = EmptyState()
-        self.stack = QStackedWidget()
-        self.stack.addWidget(self.empty)
-        self.stack.addWidget(self.detail)
-        splitter = QSplitter(Qt.Horizontal)
-        splitter.setChildrenCollapsible(False)
-        splitter.addWidget(self.sidebar)
-        splitter.addWidget(self.stack)
-        splitter.setStretchFactor(0, 0)
-        splitter.setStretchFactor(1, 1)
-        splitter.setSizes([370, 845])
-        body_layout.addWidget(splitter, 1)
-        layout.addWidget(body, 1)
-
-        self._build_statusbar()
         self._wire()
-        self._refresh_devices()
-        selected = self.controller.selected
-        if selected:
-            self._on_selection(selected)
-        else:
-            self.stack.setCurrentWidget(self.empty)
+        self._build_content()
+        QApplication.instance().styleHints().colorSchemeChanged.connect(self._scheme_changed)
         QTimer.singleShot(2300, self.controller.select_default_if_available)
         QTimer.singleShot(2600, self._demo_tick)
         self._demo_timer = QTimer(self)
@@ -96,17 +63,128 @@ class MainWindow(QMainWindow):
                 self.restoreGeometry(base64.b64decode(geometry.encode("ascii")))
             except Exception:
                 pass
-        self._update_scan_ui(False, "准备就绪")
+
+    def _build_content(self):
+        self.setWindowTitle(tr("BlueDesk · 蓝牙设备管理", "BlueDesk · Bluetooth devices"))
+        root = Desktop()
+        root.setObjectName("Root")
+        self.setCentralWidget(root)
+        layout = QVBoxLayout(root)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        layout.addWidget(self._build_topbar())
+
+        body = QWidget()
+        body_layout = QHBoxLayout(body)
+        body_layout.setContentsMargins(16, 4, 16, 12)
+        body_layout.setSpacing(8)
+        self.sidebar = Sidebar()
+        self.detail = DeviceDetail(self.controller)
+        self.empty = EmptyState()
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self.empty)
+        self.stack.addWidget(self.detail)
+        splitter = QSplitter(Qt.Horizontal)
+        self.splitter = splitter
+        splitter.setHandleWidth(14)
+        splitter.setChildrenCollapsible(False)
+        splitter.addWidget(self.sidebar)
+        splitter.addWidget(self.stack)
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([366, 872])
+        body_layout.addWidget(splitter, 1)
+        layout.addWidget(body, 1)
+
+        self._build_statusbar()
+        self._wire_content()
+        self._refresh_devices()
+        selected = self.controller.selected
+        if selected:
+            self._on_selection(selected)
+        else:
+            self.stack.setCurrentWidget(self.empty)
+        self._update_scan_ui(self.controller.scan_service.active, "")
         self._update_mode(self.controller.demo_mode)
+
+    def _scheme_changed(self, *_args):
+        if self.appearance == "system":
+            self._apply_preferences()
+
+    def _preferences(self, key, value):
+        setattr(self.controller.settings, key, value)
+        self.controller.settings_store.save()
+        if key in ("language", "appearance"):
+            setattr(self, key, value)
+        self._apply_preferences()
+
+    def _apply_preferences(self):
+        # Recreate the localized views around the same running controller. No
+        # disconnect, re-scan or hardware command is part of a language switch.
+        sidebar, detail = self.sidebar, self.detail
+        sizes = self.splitter.sizes()
+        old = self.takeCentralWidget()
+        old.hide()
+        self._status_timer.stop()
+        set_language(self.language, QLocale.system().uiLanguages())
+        apply_theme(QApplication.instance(), self.appearance, self.controller.settings.reduce_motion)
+        self._build_content()
+        self.splitter.setSizes(sizes)
+        self.sidebar.search.setText(sidebar.search.text())
+        self.sidebar.type_combo.setCurrentIndex(sidebar.type_combo.currentIndex())
+        self.sidebar.chip_group.button(sidebar.chip_group.checkedId()).setChecked(True)
+        self._refresh_timer.stop()
+        self._refresh_devices()
+        self.detail.log.search.setText(detail.log.search.text())
+        self.detail.log.filter.setCurrentIndex(detail.log.filter.currentIndex())
+        self.detail.log.include_sensitive.setChecked(detail.log.include_sensitive.isChecked())
+        self.detail.tabs.setCurrentIndex(detail.tabs.currentIndex())
+        new, previous = self.detail.gatt, detail.gatt
+        if new.device and previous.device and new.device.key == previous.device.key:
+            new.mode.setCurrentIndex(previous.mode.currentIndex())
+            new.input.setText(previous.input.text())
+            new.with_response.setChecked(previous.with_response.isChecked())
+            new.output.setPlainText(previous.output.toPlainText())
+            new._subscribed = previous._subscribed.copy()
+            current = previous.tree.currentIndex()
+            if current.isValid():
+                parent = current.parent()
+                model = new.tree.model()
+                idx = model.index(current.row(), 0, model.index(parent.row(), 0)) if parent.isValid() else model.index(current.row(), 0)
+                new.tree.setCurrentIndex(idx)
+        old.deleteLater()
+
+    def _options_menu(self):
+        menu = QMenu(self)
+        menu.setAttribute(Qt.WA_DeleteOnClose)
+        settings = self.controller.settings
+        for title, key, choices in (
+            (tr("语言", "Language"), "language", (("system", tr("跟随系统", "System default")),
+                ("zh", "简体中文"), ("en", "English"))),
+            (tr("外观", "Appearance"), "appearance", (("system", tr("跟随系统", "System default")),
+                ("light", tr("浅色", "Light")), ("dark", tr("深色", "Dark")))),
+        ):
+            group = menu.addMenu(title)
+            for value, label in choices:
+                action = group.addAction(label)
+                action.setCheckable(True)
+                action.setChecked(getattr(self, key) == value)
+                action.triggered.connect(lambda _, k=key, v=value: self._preferences(k, v))
+        motion = menu.addAction(tr("减少动态效果", "Reduce motion"))
+        motion.setCheckable(True)
+        motion.setChecked(settings.reduce_motion)
+        motion.triggered.connect(lambda checked: self._preferences("reduce_motion", checked))
+        menu.popup(self.settings_btn.mapToGlobal(self.settings_btn.rect().bottomLeft()))
 
     # ------------------------------------------------------------------
     def _build_topbar(self) -> QWidget:
         top = QFrame()
         top.setObjectName("TopBar")
-        top.setFixedHeight(72)
+        top.setFixedHeight(78)
         layout = QHBoxLayout(top)
         layout.setContentsMargins(18, 10, 18, 10)
-        layout.setSpacing(11)
+        layout.setSpacing(8)
 
         logo = QLabel()
         logo.setPixmap(make_app_icon(42))
@@ -116,47 +194,51 @@ class MainWindow(QMainWindow):
         titles.setSpacing(0)
         app_title = QLabel("BlueDesk")
         app_title.setObjectName("AppTitle")
-        subtitle = QLabel("蓝牙设备管理与控制台")
+        subtitle = QLabel(tr("蓝牙设备管理与控制台", "Bluetooth devices"))
         subtitle.setObjectName("AppSubtitle")
         titles.addWidget(app_title)
         titles.addWidget(subtitle)
         layout.addLayout(titles)
         layout.addSpacing(14)
 
-        self.demo_pill = make_pill("演示模式", "amber")
+        self.demo_pill = make_pill(tr("演示模式", "Demo"), "amber")
         self.demo_pill.setVisible(False)
-        layout.addWidget(self.demo_pill)
-        self.platform_pill = make_pill(self.controller.platform_summary(), "blue")
-        self.platform_pill.setToolTip(self.controller.platform.permission_hint())
-        layout.addWidget(self.platform_pill)
+        layout.addWidget(self.demo_pill, 0, Qt.AlignVCenter)
+        subtitle.setToolTip(self.controller.platform_summary() + "\n" + self.controller.platform.permission_hint())
         layout.addStretch(1)
 
         self.scan_dot = StatusDot()
         layout.addWidget(self.scan_dot)
-        self.scan_status = QLabel("准备就绪")
+        self.scan_status = QLabel(tr("准备就绪", "Ready"))
         self.scan_status.setObjectName("Faint")
-        self.scan_status.setMinimumWidth(130)
+        self.scan_status.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+        self.scan_status.setMaximumWidth(220)
+        self.scan_status.setMinimumWidth(98)
         layout.addWidget(self.scan_status)
 
-        self.scan_btn = make_button("扫描设备", "primary")
+        self.scan_btn = make_button(tr("扫描设备", "Scan"), "primary")
         self.scan_btn.setMinimumWidth(96)
         self.scan_btn.clicked.connect(self.controller.toggle_scan)
         layout.addWidget(self.scan_btn)
-        self.demo_btn = make_button("演示数据", "ghost")
-        self.demo_btn.setToolTip("加载模拟设备，不需要蓝牙权限")
+        self.demo_btn = make_button(tr("演示数据", "Try demo"), "ghost")
+        self.demo_btn.setToolTip(tr("加载模拟设备，不需要蓝牙权限", "Load simulated devices without Bluetooth access"))
         self.demo_btn.clicked.connect(self._toggle_mode)
         layout.addWidget(self.demo_btn)
-        self.settings_btn = QPushButton("系统蓝牙")
+        bluetooth = make_button(tr("蓝牙设置", "Bluetooth settings"), "ghost")
+        bluetooth.clicked.connect(self.controller.open_bluetooth_settings)
+        layout.addWidget(bluetooth)
+        self.settings_btn = make_button(tr("偏好设置", "Preferences"), "ghost")
         self.settings_btn.setProperty("variant", "ghost")
-        self.settings_btn.clicked.connect(self.controller.open_bluetooth_settings)
+        self.settings_btn.clicked.connect(self._options_menu)
         layout.addWidget(self.settings_btn)
         return top
 
     def _build_statusbar(self) -> None:
         bar = QStatusBar()
         bar.setSizeGripEnabled(False)
-        self.status_label = QLabel("BlueDesk 已就绪")
+        self.status_label = QLabel(tr("BlueDesk 已就绪", "BlueDesk is ready"))
         self.status_label.setObjectName("Faint")
+        self.status_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         bar.addWidget(self.status_label, 1)
         self.count_label = QLabel("")
         self.count_label.setObjectName("Faint")
@@ -167,7 +249,7 @@ class MainWindow(QMainWindow):
         self.setStatusBar(bar)
 
     # ------------------------------------------------------------------
-    def _wire(self) -> None:
+    def _wire_content(self) -> None:
         self.sidebar.selection_changed.connect(self.controller.select)
         self.sidebar.connect_requested.connect(self._quick_connect)
         self.sidebar.filters_changed.connect(self._schedule_refresh)
@@ -176,16 +258,16 @@ class MainWindow(QMainWindow):
         self.empty.scan_requested.connect(self.controller.start_scan)
         self.empty.demo_requested.connect(self._load_demo)
 
+    def _wire(self) -> None:
         self.controller.devices_changed.connect(self._schedule_refresh)
         self.controller.device_updated.connect(self._device_updated)
         self.controller.selection_changed.connect(self._on_selection)
         self.controller.scan_state_changed.connect(self._update_scan_ui)
         self.controller.telemetry_changed.connect(self._telemetry_changed)
         self.controller.services_changed.connect(self._services_changed)
-        self.controller.log_entry.connect(self.detail.log.add_entry)
+        self.controller.log_entry.connect(self._log_entry)
         self.controller.status_message.connect(self._show_status)
         self.controller.operation_finished.connect(self._operation_finished)
-        self.controller.volume_changed.connect(lambda _value: None)
         self.controller.mode_changed.connect(self._update_mode)
         self.controller.scan_service.error.connect(self._show_scan_error)
 
@@ -195,11 +277,14 @@ class MainWindow(QMainWindow):
         self._refresh_timer.timeout.connect(self._refresh_devices)
 
         QShortcut(QKeySequence("Ctrl+R"), self, activated=self.controller.toggle_scan)
-        QShortcut(QKeySequence("Ctrl+F"), self, activated=self.sidebar.search.setFocus)
+        QShortcut(QKeySequence("Ctrl+F"), self, activated=lambda: self.sidebar.search.setFocus())
         QShortcut(QKeySequence("Ctrl+D"), self, activated=self._load_demo)
         QShortcut(QKeySequence("Esc"), self, activated=self.controller.stop_scan)
 
     # ------------------------------------------------------------------
+    def _log_entry(self, entry):
+        self.detail.log.add_entry(entry)
+
     def _schedule_refresh(self) -> None:
         if not self._refresh_timer.isActive():
             self._refresh_timer.start()
@@ -214,7 +299,7 @@ class MainWindow(QMainWindow):
         self.sidebar.set_devices(devices, selected.key if selected else "")
         all_devices = self.controller.devices()
         connected = len([d for d in all_devices if d.connected])
-        self.count_label.setText("设备 %d · 已连接 %d · 平台 %s" % (len(all_devices), connected, self.controller.platform.system))
+        self.count_label.setText(tr("设备 %d · 已连接 %d", "Devices %d · Connected %d") % (len(all_devices), connected))
         if selected is None and all_devices:
             self.stack.setCurrentWidget(self.empty)
         elif selected is not None:
@@ -245,27 +330,33 @@ class MainWindow(QMainWindow):
 
     def _update_scan_ui(self, active: bool, message: str) -> None:
         self.scan_dot.set_active(active)
-        self.scan_status.setText(message or ("正在扫描附近设备…" if active else "准备就绪"))
-        self.scan_btn.setText("停止扫描" if active else "扫描设备")
+        self.scan_status.setText(tr("扫描中…", "Scanning…") if active else tr("准备就绪", "Ready"))
+        self.scan_status.setToolTip(message)
+        self.scan_btn.setText(tr("停止扫描", "Stop scan") if active else tr("扫描设备", "Scan"))
         self.scan_btn.setProperty("variant", "danger" if active else "primary")
         self.scan_btn.style().unpolish(self.scan_btn)
         self.scan_btn.style().polish(self.scan_btn)
         self.sidebar.set_scanning(active, message)
+        if self.controller.demo_mode:
+            self.scan_btn.setText(tr("退出演示并扫描", "Exit demo and scan"))
+            self.sidebar.set_demo_visible(True)
 
     def _show_status(self, message: str) -> None:
         self.status_label.setText(message)
-        self.status_label.setStyleSheet("color: #a9c6ff;")
+        self.status_label.setToolTip(message)
+        self.status_label.setStyleSheet("color: %s;" % color("accent"))
         self._status_timer.start(6000)
 
     def _show_scan_error(self, message: str) -> None:
         self._status_timer.stop()
         self.status_label.setText(message)
         self.status_label.setWordWrap(True)
-        self.status_label.setStyleSheet("color: #ff8a7a;")
+        self.status_label.setStyleSheet("color: %s;" % color("red"))
         self.status_label.setToolTip(message)
 
     def _reset_status(self) -> None:
-        self.status_label.setText("BlueDesk 已就绪")
+        self.status_label.setText(tr("BlueDesk 已就绪", "BlueDesk is ready"))
+        self.status_label.setToolTip("")
         self.status_label.setStyleSheet("")
 
     def _operation_finished(self, message: str, ok: bool) -> None:
@@ -277,7 +368,7 @@ class MainWindow(QMainWindow):
 
     def _load_demo(self) -> None:
         self.controller.load_demo_devices(auto_connect=True)
-        self._show_status("演示数据已加载")
+        self._show_status(tr("演示数据已加载", "Demo devices loaded"))
         QTimer.singleShot(800, self._demo_tick)
 
     def _toggle_mode(self) -> None:
@@ -288,15 +379,18 @@ class MainWindow(QMainWindow):
 
     def _update_mode(self, demo: bool) -> None:
         self.demo_pill.setVisible(True)
-        self.demo_pill.setText("演示模式" if demo else "真实设备")
+        self.demo_pill.setText(tr("演示模式", "Demo") if demo else tr("真实设备", "Live"))
         self.demo_pill.setProperty("tone", "amber" if demo else "green")
         repolish(self.demo_pill)
-        self.demo_btn.setVisible(True)
-        self.demo_btn.setText("使用真实设备" if demo else "演示数据")
-        self.demo_btn.setToolTip("退出演示并扫描真实设备" if demo else "查看模拟设备")
+        self.demo_btn.setVisible(not demo)
+        self.demo_btn.setText(tr("使用真实设备", "Use real devices") if demo else tr("演示数据", "Try demo"))
+        self.demo_btn.setToolTip(tr("退出演示并扫描真实设备", "Exit the demo and scan real devices") if demo else tr("查看模拟设备", "View simulated devices"))
         self.sidebar.set_demo_visible(demo)
-        self.scan_btn.setText("退出演示并扫描" if demo else "扫描设备")
-        self._show_status("演示模式：设备与数据为模拟值" if demo else "真实设备模式：正在读取系统设备")
+        if demo:
+            self.scan_btn.setText(tr("退出演示并扫描", "Exit demo and scan"))
+        elif not self.controller.scan_service.active:
+            self.scan_btn.setText(tr("扫描设备", "Scan"))
+        self._show_status(tr("演示模式 · 设备与数据均为模拟值", "Demo mode · Simulated devices and data") if demo else tr("真实设备模式", "Real devices"))
 
     def _demo_tick(self) -> None:
         if not self.controller.demo_mode:

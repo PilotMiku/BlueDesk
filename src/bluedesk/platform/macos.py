@@ -11,6 +11,7 @@ import hashlib
 import json
 from typing import List, Optional, Tuple
 
+from ..i18n import tr
 from ..models import DeviceInfo, Transport
 from .base import PlatformAdapter, PlatformCapabilities, PlatformError, run_command, which
 from .parsers import (
@@ -121,16 +122,20 @@ class MacOSPlatform(PlatformAdapter):
             timeout=5.0,
         )
         if code == 0:
-            return True, "已打开系统蓝牙设置"
+            return True, tr("已打开系统蓝牙设置", "Opened Bluetooth settings")
         code, _, err = run_command(["open", "/System/Library/PreferencePanes/Bluetooth.prefPane"])
-        return (code == 0, "已打开系统蓝牙设置" if code == 0 else (err or "无法打开蓝牙设置"))
+        if code == 0:
+            return True, tr("已打开系统蓝牙设置", "Opened Bluetooth settings")
+        return False, err or tr("无法打开蓝牙设置", "Could not open Bluetooth settings")
 
     def open_sound_settings(self) -> Tuple[bool, str]:
         code, _, err = run_command(
             ["open", "x-apple.systempreferences:com.apple.Sound-Settings.extension"],
             timeout=5.0,
         )
-        return (code == 0, "已打开系统声音设置" if code == 0 else (err or "无法打开声音设置"))
+        if code == 0:
+            return True, tr("已打开系统声音设置", "Opened sound settings")
+        return False, err or tr("无法打开声音设置", "Could not open sound settings")
 
     def system_connect(self, device: DeviceInfo) -> Tuple[bool, str]:
         if IOBluetoothDevice is not None:
@@ -138,10 +143,13 @@ class MacOSPlatform(PlatformAdapter):
         if self.blueutil and device.address and not device.address.startswith("macos:"):
             code, out, err = run_command([self.blueutil, "--connect", device.address], timeout=20.0)
             if code == 0:
-                return True, "已请求 macOS 连接 %s" % device.display_name
-            return False, (err or out or "blueutil 连接失败").strip()
+                return True, tr("已请求 macOS 连接 %s", "Asked macOS to connect to %s") % device.display_name
+            return False, (err or out or tr("blueutil 连接失败", "blueutil could not connect")).strip()
         self.open_bluetooth_settings()
-        return False, "请在弹出的系统蓝牙设置中连接此设备（未安装 blueutil）"
+        return False, tr(
+            "请在弹出的系统蓝牙设置中连接此设备（未安装 blueutil）",
+            "Connect in Bluetooth settings. blueutil is not installed.",
+        )
 
     def system_disconnect(self, device: DeviceInfo) -> Tuple[bool, str]:
         if IOBluetoothDevice is not None:
@@ -149,26 +157,33 @@ class MacOSPlatform(PlatformAdapter):
         if self.blueutil and device.address and not device.address.startswith("macos:"):
             code, out, err = run_command([self.blueutil, "--disconnect", device.address], timeout=20.0)
             if code == 0:
-                return True, "已请求 macOS 断开 %s" % device.display_name
-            return False, (err or out or "blueutil 断开失败").strip()
-        return False, "断开经典蓝牙设备需要安装 blueutil 或在系统设置中操作"
+                return True, tr("已请求 macOS 断开 %s", "Asked macOS to disconnect %s") % device.display_name
+            return False, (err or out or tr("blueutil 断开失败", "blueutil could not disconnect")).strip()
+        return False, tr("断开经典蓝牙设备需要安装 blueutil 或在系统设置中操作", "Disconnect in System Settings or install blueutil")
 
     def _native_connection(self, device: DeviceInfo, connect: bool) -> Tuple[bool, str]:
         address = device.address
         if not address or address.startswith("macos:"):
-            return False, "此设备缺少蓝牙地址，请在系统蓝牙设置中操作"
+            return False, tr("此设备缺少蓝牙地址，请在系统蓝牙设置中操作", "Bluetooth address missing. Use Bluetooth settings.")
         native = IOBluetoothDevice.deviceWithAddressString_(address)
         if native is None:
-            return False, "系统无法找到此蓝牙设备，请先在系统设置中配对"
-        action = "连接" if connect else "断开"
+            return False, tr("系统无法找到此蓝牙设备，请先在系统设置中配对", "Device not found. Pair it in System Settings first.")
+        action = tr("连接", "Connection") if connect else tr("断开", "Disconnection")
+        done = tr("%s已连接", "%s connected") if connect else tr("%s已断开", "%s disconnected")
         if bool(native.isConnected()) == connect:
-            return True, "%s已%s" % (device.display_name, action)
+            return True, done % device.display_name
         result = native.openConnection() if connect else native.closeConnection()
         if result != 0:
-            return False, "%s失败（macOS 错误 %s），请确认设备已开机且已配对" % (action, result)
+            return False, tr(
+                "%s失败（macOS 错误 %s），请确认设备已开机且已配对",
+                "%s failed (macOS error %s). Make sure the device is on and paired.",
+            ) % (action, result)
         if bool(native.isConnected()) != connect:
-            return False, "已请求%s，但系统尚未确认，请刷新设备状态" % action
-        return True, "%s已%s" % (device.display_name, action)
+            return False, tr(
+                "已请求%s，但系统尚未确认，请刷新设备状态",
+                "%s pending. Refresh the device status.",
+            ) % action
+        return True, done % device.display_name
 
     def _osascript(self, script: str, timeout: float = 5.0) -> Tuple[int, str, str]:
         return run_command(["osascript", "-e", script], timeout=timeout)
@@ -177,7 +192,7 @@ class MacOSPlatform(PlatformAdapter):
         value = max(0, min(100, int(percent)))
         code, _, err = self._osascript("set volume output volume %d" % value)
         if code != 0:
-            raise PlatformError(err.strip() or "osascript 音量设置失败")
+            raise PlatformError(err.strip() or tr("osascript 音量设置失败", "Could not set volume using osascript"))
 
     def get_output_volume(self) -> Optional[int]:
         code, out, _ = self._osascript("output volume of (get volume settings)")
@@ -191,17 +206,17 @@ class MacOSPlatform(PlatformAdapter):
     def set_output_muted(self, muted: bool) -> None:
         code, _, err = self._osascript("set volume output muted %s" % ("true" if muted else "false"))
         if code != 0:
-            raise PlatformError(err.strip() or "osascript 静音设置失败")
+            raise PlatformError(err.strip() or tr("osascript 静音设置失败", "Could not set mute using osascript"))
 
     def media_command(self, command: str) -> Tuple[bool, str]:
         actions = {
-            "play_pause": ("playpause", "播放/暂停"),
-            "next": ("next track", "下一首"),
-            "previous": ("previous track", "上一首"),
-            "stop": ("stop", "停止"),
+            "play_pause": ("playpause", tr("播放/暂停", "Play/Pause")),
+            "next": ("next track", tr("下一首", "Next track")),
+            "previous": ("previous track", tr("上一首", "Previous track")),
+            "stop": ("stop", tr("停止", "Stop")),
         }
         if command not in actions:
-            return False, "未知媒体命令: %s" % command
+            return False, tr("未知媒体命令: %s", "Unknown media command %s") % command
         action, label = actions[command]
         script = """
 set runningApps to {}
@@ -216,14 +231,19 @@ end if
 """ % (action, action)
         code, _, err = self._osascript(script)
         if code == 0:
-            return True, "已发送媒体指令：%s" % label
-        return False, (err.strip() or "媒体控制失败，请检查自动化权限")
+            return True, tr("已发送媒体指令：%s", "Media command sent · %s") % label
+        if "Spotify/Music 均未运行" in err:
+            return False, tr(err.strip(), err.strip().replace("Spotify/Music 均未运行", "Open Spotify or Music."))
+        return False, err.strip() or tr("媒体控制失败，请检查自动化权限", "Media command failed. Check Automation permissions.")
 
     def rename_device(self, device: DeviceInfo, new_name: str) -> Tuple[bool, str]:
-        return False, "macOS 未向第三方应用开放系统配对设备重命名；请在系统设置中操作"
+        return False, tr("macOS 未向第三方应用开放系统配对设备重命名；请在系统设置中操作", "Rename this paired device in System Settings")
 
     def permission_hint(self) -> str:
-        return (
+        return tr(
             "首次使用 BLE 时 macOS 会弹出蓝牙授权；若拒绝，请前往 系统设置 > 隐私与安全性 > 蓝牙 开启。"
-            "媒体控制还会请求自动化权限。"
+            "媒体控制还会请求自动化权限。",
+            "macOS asks for Bluetooth access the first time you use BLE. "
+            "To allow access later, open System Settings → Privacy & Security → Bluetooth. "
+            "Media controls also require Automation permission.",
         )

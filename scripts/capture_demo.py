@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse
 import os
-import sys
+import tempfile
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -11,6 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from bluedesk.i18n import set_language
 from bluedesk.controller import AppController
 from bluedesk.ui.main_window import MainWindow
 from bluedesk.ui.theme import apply_theme
@@ -19,16 +20,33 @@ from bluedesk.ui.theme import apply_theme
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default="docs/screenshots")
+    parser.add_argument("--language", choices=("en", "zh"), default="zh")
+    parser.add_argument("--appearance", choices=("light", "dark"), default="light")
+    parser.add_argument("--overview-only", action="store_true")
     args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="bluedesk-demo-") as folder:
+        os.environ["BLUEDESK_DATA_DIR"] = folder
+        return capture(args)
+
+
+def capture(args) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
     app = QApplication([])
-    apply_theme(app)
+    set_language(args.language)
+    apply_theme(app, args.appearance)
     controller = AppController(demo_mode=True, auto_scan=False)
-    window = MainWindow(controller)
+    window = MainWindow(controller, language=args.language, appearance=args.appearance)
+    if args.overview_only:
+        window.resize(1280, 940)
     window.show()
     QTest.qWait(1500)
+    if args.overview_only:
+        target = out / f"overview-{args.language}.png"
+        saved = window.grab().save(str(target))
+        window.close()
+        return 0 if saved else 1
     window.grab().save(str(out / "overview.png"))
 
     for address, name in (

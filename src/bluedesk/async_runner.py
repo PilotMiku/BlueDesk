@@ -6,6 +6,8 @@ import concurrent.futures
 import threading
 from typing import Any, Callable, Coroutine, Optional
 
+from .i18n import tr
+
 
 class AsyncRunner:
     def __init__(self) -> None:
@@ -46,7 +48,7 @@ class AsyncRunner:
     def submit(self, coro: Coroutine[Any, Any, Any]) -> concurrent.futures.Future:
         if not self.running or self._loop is None:
             coro.close()
-            raise RuntimeError("异步事件循环尚未启动")
+            raise RuntimeError(tr("异步事件循环尚未启动", "The event loop is not running yet"))
         return asyncio.run_coroutine_threadsafe(coro, self._loop)
 
     def call_soon_threadsafe(self, callback: Callable[..., Any], *args: Any) -> None:
@@ -55,7 +57,7 @@ class AsyncRunner:
 
     def create_task(self, factory: Callable[[], Coroutine[Any, Any, Any]]) -> concurrent.futures.Future:
         if not self.running or self._loop is None:
-            raise RuntimeError("异步事件循环尚未启动")
+            raise RuntimeError(tr("异步事件循环尚未启动", "The event loop is not running yet"))
         future: concurrent.futures.Future = concurrent.futures.Future()
 
         def runner() -> None:
@@ -64,7 +66,7 @@ class AsyncRunner:
                 task.add_done_callback(
                     lambda done: future.set_result(done.result())
                     if not done.cancelled() and done.exception() is None
-                    else future.set_exception(done.exception() or RuntimeError("任务取消"))
+                    else future.set_exception(done.exception() or RuntimeError(tr("任务取消", "Task cancelled")))
                 )
             except Exception as exc:
                 future.set_exception(exc)

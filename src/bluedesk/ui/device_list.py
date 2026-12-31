@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
@@ -18,24 +18,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .widgets import PlainLabel as QLabel
+from .widgets import ElidedLabel, PlainLabel as QLabel
+from ..i18n import tr
 from ..models import ConnectionState, DeviceInfo, DeviceType, Transport
 from .icons import DeviceGlyph
-from .theme import ACCENT, GREEN, MUTED, RED
-from .widgets import RssiBars, StatusDot, clear_layout, make_button, make_pill, repolish, plain_tooltip
-
-
-_TYPE_LABEL = {
-    DeviceType.HEADPHONES: "耳机",
-    DeviceType.SPEAKER: "音箱",
-    DeviceType.CAR_AUDIO: "车载",
-    DeviceType.MOUSE: "鼠标",
-    DeviceType.KEYBOARD: "键盘",
-    DeviceType.GAMEPAD: "手柄",
-    DeviceType.WEARABLE: "穿戴",
-    DeviceType.PHONE: "手机",
-    DeviceType.UNKNOWN: "通用",
-}
+from .theme import color
+from .widgets import RssiBars, StatusDot, clear_layout, make_pill, repolish, plain_tooltip
+from .surfaces import FilterStrip
 
 
 class DeviceCard(QFrame):
@@ -49,39 +38,40 @@ class DeviceCard(QFrame):
         self.setProperty("selected", "true" if is_selected else "false")
         self.setCursor(Qt.PointingHandCursor)
         self.setToolTip(plain_tooltip(
-            "%s\n%s\n识别：%s（%s, %.0f%%）"
+            tr("%s\n%s\n识别：%s（%s, %.0f%%）", "%s\n%s\nType: %s (%s, %.0f%%)")
             % (
                 device.display_name,
                 device.address,
                 device.device_type.label,
-                device.classification_reason or device.transport.label,
+                device.classification_label or device.transport.label,
                 device.confidence * 100,
             )
         ))
-        self.setMinimumHeight(88)
+        self.setMinimumHeight(84)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(12, 11, 12, 11)
-        layout.setSpacing(10)
+        layout.setContentsMargins(9, 9, 9, 9)
+        layout.setSpacing(8)
         self.glyph = DeviceGlyph(device.device_type, 42)
         layout.addWidget(self.glyph, 0, Qt.AlignTop)
 
         center = QVBoxLayout()
         center.setSpacing(4)
-        name = QLabel(device.display_name)
+        name = ElidedLabel(device.display_name)
         name.setStyleSheet("font-size: 14px; font-weight: 600;")
         name.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         name.setMinimumWidth(0)
-        name.setMaximumWidth(170)
         name.setToolTip(device.display_name)
         center.addWidget(name)
         meta_bits = [
-            _TYPE_LABEL.get(device.device_type, "通用"),
-            device.transport.label if device.transport is not Transport.UNKNOWN else "蓝牙",
+            device.device_type.short_label,
+            device.transport.label if device.transport is not Transport.UNKNOWN else tr("蓝牙", "Bluetooth"),
         ]
         if device.paired:
-            meta_bits.append("已配对")
-        meta = QLabel(" · ".join(meta_bits))
+            meta_bits.append(tr("已配对", "Paired"))
+        meta = ElidedLabel(" · ".join(meta_bits))
         meta.setObjectName("Faint")
+        meta.setToolTip(meta.text())
+        meta.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         center.addWidget(meta)
         bottom = QHBoxLayout()
         bottom.setSpacing(5)
@@ -91,7 +81,7 @@ class DeviceCard(QFrame):
         rssi = QLabel(rssi_text)
         rssi.setObjectName("Faint")
         bottom.addWidget(rssi)
-        address = QLabel(device.short_address)
+        address = ElidedLabel(device.short_address if not device.metadata.get("demo") else "")
         address.setObjectName("Faint")
         address.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         address.setToolTip(device.address)
@@ -109,17 +99,17 @@ class DeviceCard(QFrame):
         status_row.addWidget(self.dot)
         state = QLabel(device.state.label)
         state.setObjectName("Faint")
-        state.setFixedWidth(42)
+        state.setStyleSheet("font-size: 11px;")
         if device.state is ConnectionState.CONNECTED:
-            state.setStyleSheet("color: #68e0b0; font-size: 11px;")
+            state.setStyleSheet("color: %s; font-size: 11px;" % color("green"))
         elif device.state is ConnectionState.FAILED:
-            state.setStyleSheet("color: #ff9aa2; font-size: 11px;")
+            state.setStyleSheet("color: %s; font-size: 11px;" % color("red"))
         status_row.addWidget(state)
         status_row.addStretch(1)
         right.addLayout(status_row)
         self.action = QPushButton()
         self.action.setCursor(Qt.PointingHandCursor)
-        self.action.setFixedWidth(54)
+        self.action.setStyleSheet("font-size: 12px; padding: 4px 11px; border-radius: 13px;")
         self.action.clicked.connect(lambda: self.action_requested.emit(self.device.address))
         self._configure_action(device)
         right.addWidget(self.action, 0, Qt.AlignRight)
@@ -127,19 +117,19 @@ class DeviceCard(QFrame):
 
     def _configure_action(self, device: DeviceInfo) -> None:
         if device.state is ConnectionState.CONNECTING:
-            self.action.setText("连接中")
+            self.action.setText(tr("连接中", "Connecting"))
             self.action.setEnabled(False)
             self.action.setProperty("variant", "ghost")
         elif device.connected:
-            self.action.setText("断开")
+            self.action.setText(tr("断开", "Disconnect"))
             self.action.setEnabled(True)
             self.action.setProperty("variant", "ghost")
         elif device.state is ConnectionState.FAILED:
-            self.action.setText("重试")
+            self.action.setText(tr("重试", "Retry"))
             self.action.setEnabled(True)
             self.action.setProperty("variant", "primary")
         else:
-            self.action.setText("连接")
+            self.action.setText(tr("连接", "Connect"))
             self.action.setEnabled(True)
             self.action.setProperty("variant", "primary")
         repolish(self.action)
@@ -176,7 +166,7 @@ class Sidebar(QFrame):
 
         header = QHBoxLayout()
         header.setSpacing(7)
-        title = QLabel("设备")
+        title = QLabel(tr("设备", "Devices"))
         title.setStyleSheet("font-size: 17px; font-weight: 700;")
         header.addWidget(title)
         self.count_pill = make_pill("0", "blue")
@@ -186,24 +176,26 @@ class Sidebar(QFrame):
         self.scan_btn = QToolButton()
         self.scan_btn.setObjectName("IconButton")
         self.scan_btn.setText("↻")
-        self.scan_btn.setToolTip("开始 / 停止 BLE 扫描")
+        self.scan_btn.setToolTip(tr("开始 / 停止 BLE 扫描", "Start or stop scanning"))
         self.scan_btn.setCursor(Qt.PointingHandCursor)
         self.scan_btn.clicked.connect(self.scan_toggle_requested.emit)
         header.addWidget(self.scan_btn)
         layout.addLayout(header)
 
         self.search = QLineEdit()
-        self.search.setPlaceholderText("搜索名称或地址…")
+        self.search.setPlaceholderText(tr("搜索名称或地址…", "Search by name or address"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(lambda _text: self.filters_changed.emit())
         layout.addWidget(self.search)
 
-        chips = QHBoxLayout()
-        chips.setSpacing(5)
         self.chip_group = QButtonGroup(self)
         self.chip_group.setExclusive(True)
+        self.strip = FilterStrip(self.chip_group)
+        chips = QHBoxLayout(self.strip)
+        chips.setContentsMargins(3, 3, 3, 3)
+        chips.setSpacing(0)
         for index, (label, mode) in enumerate(
-            (("全部", "all"), ("已配对", "paired"), ("附近", "nearby"), ("已连接", "connected"))
+            ((tr("全部", "All"), "all"), (tr("已配对", "Paired"), "paired"), (tr("附近", "Nearby"), "nearby"), (tr("已连接", "Connected"), "connected"))
         ):
             chip = QToolButton()
             chip.setObjectName("FilterChip")
@@ -214,13 +206,13 @@ class Sidebar(QFrame):
             if index == 0:
                 chip.setChecked(True)
             self.chip_group.addButton(chip, index)
+            chip.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
             chips.addWidget(chip)
-        chips.addStretch(1)
         self.chip_group.idClicked.connect(lambda _id: self.filters_changed.emit())
-        layout.addLayout(chips)
+        layout.addWidget(self.strip)
 
         self.type_combo = QComboBox()
-        self.type_combo.addItem("全部设备类型", None)
+        self.type_combo.addItem(tr("全部设备类型", "All device types"), None)
         for device_type in (
             DeviceType.HEADPHONES,
             DeviceType.SPEAKER,
@@ -231,6 +223,8 @@ class Sidebar(QFrame):
             DeviceType.WEARABLE,
         ):
             self.type_combo.addItem(device_type.label, device_type)
+        self.type_combo.addItem(DeviceType.PHONE.label, DeviceType.PHONE)
+        self.type_combo.addItem(DeviceType.UNKNOWN.label, DeviceType.UNKNOWN)
         self.type_combo.currentIndexChanged.connect(lambda _index: self.filters_changed.emit())
         layout.addWidget(self.type_combo)
 
@@ -246,7 +240,7 @@ class Sidebar(QFrame):
         self.scroll.setWidget(self.list_host)
         layout.addWidget(self.scroll, 1)
 
-        self.footer = QLabel("BLE 实时扫描 · 经典蓝牙来自系统配对列表")
+        self.footer = QLabel(tr("BLE 实时扫描 · 经典蓝牙来自系统配对列表", "Live BLE scan and paired Bluetooth devices"))
         self.footer.setObjectName("Faint")
         self.footer.setWordWrap(True)
         layout.addWidget(self.footer)
@@ -267,8 +261,8 @@ class Sidebar(QFrame):
 
     def set_scanning(self, scanning: bool, message: str = "") -> None:
         self.scan_btn.setText("■" if scanning else "↻")
-        self.scan_btn.setStyleSheet("color: #ff9aa2;" if scanning else "")
-        self.footer.setText(message or ("正在扫描附近 BLE 设备…" if scanning else "BLE 实时扫描 · 经典蓝牙来自系统配对列表"))
+        self.scan_btn.setStyleSheet("color: %s;" % color("red") if scanning else "")
+        self.footer.setText(message or (tr("正在扫描附近 BLE 设备…", "Scanning for nearby BLE devices…") if scanning else tr("BLE 实时扫描 · 经典蓝牙来自系统配对列表", "Live BLE scan and paired Bluetooth devices")))
 
     def set_devices(self, devices: List[DeviceInfo], selected_key: str = "") -> None:
         scroll_value = self.scroll.verticalScrollBar().value()
@@ -278,7 +272,7 @@ class Sidebar(QFrame):
         self._cards = []
         self.count_pill.setText(str(len(devices)))
         if not devices:
-            empty = QLabel("没有匹配的设备\n调整筛选条件，或点击右上角刷新开始扫描。")
+            empty = QLabel(tr("没有匹配的设备\n调整筛选条件，或点击右上角刷新开始扫描。", "No matching devices\nTry a different filter or start a scan."))
             empty.setAlignment(Qt.AlignCenter)
             empty.setObjectName("Faint")
             empty.setWordWrap(True)
@@ -300,8 +294,9 @@ class Sidebar(QFrame):
             card.set_selected(card.device.key == key)
 
     def set_demo_visible(self, visible: bool) -> None:
+        self.scan_btn.setVisible(not visible)
         self.footer.setText(
-            "演示模式：设备与数据均为模拟值"
+            tr("演示模式：设备与数据均为模拟值", "Demo devices and readings are simulated.")
             if visible
-            else "BLE 实时扫描 · 经典蓝牙来自系统配对列表"
+            else tr("BLE 实时扫描 · 经典蓝牙来自系统配对列表", "Live BLE scan and paired Bluetooth devices")
         )

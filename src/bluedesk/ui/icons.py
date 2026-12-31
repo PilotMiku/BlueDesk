@@ -18,6 +18,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QWidget
 
 from ..models import DeviceType
+from .theme import dark
 
 
 def _pen(color: QColor, width: float) -> QPen:
@@ -39,7 +40,7 @@ def draw_bluetooth_rune(painter: QPainter, rect: QRectF, color: QColor, width: f
     upper_left = QPointF(x + w * 0.26, y + h * 0.33)
     painter.drawLine(top, upper_right)
     painter.drawLine(upper_right, lower_left)
-    painter.drawLine(lower_left, lower_right)
+    painter.drawLine(upper_left, lower_right)
     painter.drawLine(lower_right, bottom)
     painter.drawLine(bottom, top)
 
@@ -138,8 +139,10 @@ class DeviceGlyph(QWidget):
         painter.setRenderHint(QPainter.Antialiasing, True)
         rect = QRectF(5, 5, self.width() - 10, self.height() - 10)
         color = QColor(self.device_type.accent)
+        if not dark():
+            color = color.darker(152)
         glow = QColor(color)
-        glow.setAlpha(30)
+        glow.setAlpha(38 if dark() else 24)
         painter.setPen(Qt.NoPen)
         painter.setBrush(glow)
         painter.drawRoundedRect(QRectF(1, 1, self.width() - 2, self.height() - 2), 13, 13)
@@ -147,21 +150,42 @@ class DeviceGlyph(QWidget):
 
 
 def make_app_icon(size: int = 128) -> QPixmap:
+    """Draw the same curved blue tile at Dock, taskbar and toolbar sizes."""
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.Antialiasing, True)
-    gradient = QLinearGradient(0, 0, size, size)
-    gradient.setColorAt(0, QColor("#5b8cff"))
-    gradient.setColorAt(1, QColor("#7b5dff"))
-    painter.setPen(Qt.NoPen)
-    painter.setBrush(gradient)
-    painter.drawRoundedRect(QRectF(2, 2, size - 4, size - 4), size * 0.24, size * 0.24)
-    draw_bluetooth_rune(
-        painter,
-        QRectF(size * 0.2, size * 0.14, size * 0.6, size * 0.72),
-        QColor("#ffffff"),
-        size * 0.055,
-    )
-    painter.end()
+    p = QPainter(pixmap)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.scale(size / 100, size / 100)
+    tile = QPainterPath()
+    tile.addRoundedRect(QRectF(4, 4, 92, 92), 23, 23)
+    p.setClipPath(tile)
+    ocean = QLinearGradient(12, 0, 65, 100)
+    for at, shade in ((0, "#69edff"), (.32, "#058fff"), (.72, "#1740d3"), (1, "#201878")):
+        ocean.setColorAt(at, QColor(shade))
+    p.fillPath(tile, ocean)
+    # A second curved plane catches the light under the radio mark.
+    wave = QPainterPath(QPointF(0, 65))
+    wave.cubicTo(37, 89, 63, 19, 103, 30)
+    wave.lineTo(104, 110)
+    wave.lineTo(-5, 110)
+    wave.closeSubpath()
+    sheen = QLinearGradient(51, 34, 68, 102)
+    sheen.setColorAt(0, QColor(166, 241, 255, 200))
+    sheen.setColorAt(.35, QColor(34, 164, 255, 180))
+    sheen.setColorAt(1, QColor(56, 30, 228, 121))
+    p.fillPath(wave, sheen)
+    p.setPen(_pen(QColor(218, 253, 255, 108), 1.1))
+    p.drawPath(wave)
+    p.setPen(_pen(QColor(237, 254, 255, 180), 1.8))
+    p.drawPath(tile)
+    p.setClipPath(tile)
+    for dx, dy, shade, width in ((0, 2, QColor(5, 40, 153, 105), 8),
+                                 (0, 0, QColor("#ffffff"), 6.2)):
+        p.setPen(_pen(shade, width))
+        p.drawPolyline(QPolygonF([QPointF(x+dx,y+dy) for x,y in (
+            (30, 32), (66, 66), (49, 82), (49, 18), (66, 34), (30, 68)
+        )]))
+    p.setPen(_pen(QColor("#a6ffff"), 3.7))
+    p.drawArc(QRectF(25, 20, 55, 60), -24*16, 48*16)
+    p.end()
     return pixmap

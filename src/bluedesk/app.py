@@ -7,11 +7,13 @@ import signal
 import sys
 import traceback
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QLocale, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
-from . import __app_title__, __version__
+from . import __version__
+from .i18n import LANGUAGES, set_language, tr
+from .settings import SettingsStore
 from .controller import AppController
 from .ui.icons import make_app_icon
 from .ui.main_window import MainWindow
@@ -25,6 +27,8 @@ def parse_args(argv=None):
     mode.add_argument("--real", action="store_true", help="use real Bluetooth devices (the default)")
     parser.add_argument("--no-scan", action="store_true", help="do not start BLE scan automatically")
     parser.add_argument("--screenshot", metavar="PATH", help="render the UI to PATH and exit (demo unless --real)")
+    parser.add_argument("--language", choices=LANGUAGES, help="override the UI language for this launch")
+    parser.add_argument("--appearance", choices=("system", "light", "dark"), help="override the appearance for this launch")
     parser.add_argument("--version", action="store_true", help="print version and exit")
     return parser.parse_args(argv)
 
@@ -35,28 +39,31 @@ def main(argv=None) -> int:
         print("BlueDesk %s" % __version__)
         return 0
 
-    QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
     app = QApplication([sys.argv[0]])
     app.setApplicationName("BlueDesk")
-    app.setApplicationDisplayName(__app_title__)
+    settings = SettingsStore()
+    language = args.language or settings.settings.language
+    appearance = args.appearance or settings.settings.appearance
+    set_language(language, QLocale.system().uiLanguages())
+    app.setApplicationDisplayName("BlueDesk")
     app.setOrganizationName("BlueDesk")
     app.setWindowIcon(QIcon(make_app_icon(256)))
-    apply_theme(app)
+    apply_theme(app, appearance, settings.settings.reduce_motion)
 
     demo = args.demo or (bool(args.screenshot) and not args.real)
-    controller = AppController(demo_mode=demo, auto_scan=(not args.no_scan and not demo))
+    controller = AppController(settings_store=settings, demo_mode=demo, auto_scan=(not args.no_scan and not demo))
 
     def handle_exception(exc_type, exc_value, exc_tb):
         text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
         try:
-            controller.log("ERROR", "未捕获异常：%s" % text, category="app")
+            controller.log("ERROR", tr("未捕获异常：%s", "Unhandled exception: %s") % text, category="app")
         except Exception:
             pass
         sys.__excepthook__(exc_type, exc_value, exc_tb)
 
     sys.excepthook = handle_exception
 
-    window = MainWindow(controller)
+    window = MainWindow(controller, language=language, appearance=appearance)
     window.show()
     app.aboutToQuit.connect(window.prepare_shutdown)
 

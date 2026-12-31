@@ -13,6 +13,7 @@ from .async_runner import AsyncRunner
 from .ble_uuids import describe_characteristic, describe_service
 from .codecs import parse_battery_level, parse_heart_rate, parse_utf8
 from .demo import demo_read_value, demo_services, demo_telemetry
+from .i18n import tr
 from .models import (
     ConnectionState,
     DeviceInfo,
@@ -116,7 +117,7 @@ class ConnectionManager(QObject):
         if address in self._pending or self.is_connected(address):
             return
         self._pending.add(address)
-        self.state_changed.emit(address, ConnectionState.CONNECTING.value, "正在建立连接…")
+        self.state_changed.emit(address, ConnectionState.CONNECTING.value, tr("正在建立连接…", "Connecting…"))
         if device.metadata.get("demo"):
             generation = self._demo_generation
             QTimer.singleShot(600, lambda: self._demo_connect(device) if generation == self._demo_generation else None)
@@ -124,13 +125,21 @@ class ConnectionManager(QObject):
         if self._should_use_ble(device):
             if BleakClient is None:
                 self._pending.discard(address)
-                self.state_changed.emit(address, ConnectionState.FAILED.value, "Bleak 未安装，无法连接 BLE")
+                self.state_changed.emit(
+                    address,
+                    ConnectionState.FAILED.value,
+                    tr("Bleak 未安装，无法连接 BLE", "Install Bleak to connect to BLE devices"),
+                )
                 return
             try:
                 self.runner.submit(self._connect_ble(device))
             except Exception as exc:
                 self._pending.discard(address)
-                self.state_changed.emit(address, ConnectionState.FAILED.value, "连接启动失败：%s" % exc)
+                self.state_changed.emit(
+                    address,
+                    ConnectionState.FAILED.value,
+                    tr("连接启动失败：%s", "Could not start the connection. %s") % exc,
+                )
         else:
             self._connect_with_system(device)
 
@@ -139,47 +148,55 @@ class ConnectionManager(QObject):
         if address in self._pending:
             return
         if address in self._demo_connected:
-            self.state_changed.emit(address, ConnectionState.DISCONNECTING.value, "正在断开…")
+            self.state_changed.emit(address, ConnectionState.DISCONNECTING.value, tr("正在断开…", "Disconnecting…"))
             generation = self._demo_generation
             QTimer.singleShot(350, lambda: self._demo_disconnect(address) if generation == self._demo_generation else None)
             return
         if address in self._clients:
-            self.state_changed.emit(address, ConnectionState.DISCONNECTING.value, "正在断开 GATT 连接…")
+            self.state_changed.emit(
+                address, ConnectionState.DISCONNECTING.value, tr("正在断开 GATT 连接…", "Disconnecting GATT…"),
+            )
             self.runner.submit(self._disconnect_ble(address))
             return
         if address in self._system_connected or device.connected:
             self._pending.add(address)
-            self.state_changed.emit(address, ConnectionState.DISCONNECTING.value, "正在请求系统断开…")
+            self.state_changed.emit(
+                address,
+                ConnectionState.DISCONNECTING.value,
+                tr("正在请求系统断开…", "Asking the system to disconnect…"),
+            )
             self._disconnect_with_system(device)
             return
-        self.state_changed.emit(address, ConnectionState.DISCONNECTED.value, "设备未连接")
+        self.state_changed.emit(address, ConnectionState.DISCONNECTED.value, tr("设备未连接", "Device disconnected"))
 
     def read_characteristic(self, address: str, uuid: str) -> None:
         device = self._demo_device(address)
         if device is not None:
             data = demo_read_value(device, uuid)
             self.value_received.emit(address, uuid, data, "read")
-            self._log("INFO", address, "读取 %s -> %s" % (short_uuid(uuid), data.hex(" ")))
+            self._log("INFO", address, tr("读取 %s -> %s", "Read %s → %s") % (short_uuid(uuid), data.hex(" ")))
             return
         client = self._clients.get(address)
         if client is None:
-            self.operation_finished.emit(address, "设备未连接", False)
+            self.operation_finished.emit(address, tr("设备未连接", "Device disconnected"), False)
             return
         self.runner.submit(self._read_async(address, client, uuid))
 
     def write_characteristic(self, address: str, uuid: str, data: bytes, response: bool = True) -> None:
         if len(data) > MAX_GATT_BYTES:
-            self.operation_finished.emit(address, "写入数据超过 512 字节限制", False)
+            self.operation_finished.emit(
+                address, tr("写入数据超过 512 字节限制", "Data exceeds the 512-byte write limit"), False,
+            )
             return
         device = self._demo_device(address)
         if device is not None:
             self.value_received.emit(address, uuid, data, "write")
-            self.operation_finished.emit(address, "写入成功（演示）", True)
-            self._log("INFO", address, "写入 %s <- %s" % (short_uuid(uuid), data.hex(" ")))
+            self.operation_finished.emit(address, tr("写入成功（演示）", "Demo · Write successful"), True)
+            self._log("INFO", address, tr("写入 %s <- %s", "Write %s ← %s") % (short_uuid(uuid), data.hex(" ")))
             return
         client = self._clients.get(address)
         if client is None:
-            self.operation_finished.emit(address, "设备未连接", False)
+            self.operation_finished.emit(address, tr("设备未连接", "Device disconnected"), False)
             return
         self.runner.submit(self._write_async(address, client, uuid, data, response))
 
@@ -191,12 +208,16 @@ class ConnectionManager(QObject):
             if device is not None:
                 if key in self._notifying:
                     self._notifying.discard(key)
-                    self.operation_finished.emit(address, "已取消订阅（演示）", True)
+                    self.operation_finished.emit(
+                        address, tr("已取消订阅（演示）", "Demo · Unsubscribed from notifications"), True,
+                    )
                 else:
                     self._notifying.add(key)
-                    self.operation_finished.emit(address, "已订阅通知（演示）", True)
+                    self.operation_finished.emit(
+                        address, tr("已订阅通知（演示）", "Demo · Subscribed to notifications"), True,
+                    )
                 return
-            self.operation_finished.emit(address, "设备未连接", False)
+            self.operation_finished.emit(address, tr("设备未连接", "Device disconnected"), False)
             return
         self.runner.submit(self._toggle_notify_async(address, client, uuid))
 
@@ -214,11 +235,18 @@ class ConnectionManager(QObject):
         device = self._demo_device(address)
         if device is not None:
             device.name = new_name
-            self.operation_finished.emit(address, "设备名称已更新（演示）", True)
+            self.operation_finished.emit(address, tr("设备名称已更新（演示）", "Demo · Device name updated"), True)
             return
         client = self._clients.get(address)
         if client is None:
-            self.operation_finished.emit(address, "仅已连接的 BLE 设备支持写入 GAP Device Name", False)
+            self.operation_finished.emit(
+                address,
+                tr(
+                    "仅已连接的 BLE 设备支持写入 GAP Device Name",
+                    "Connect a BLE device to write its GAP device name",
+                ),
+                False,
+            )
             return
         self.runner.submit(self._write_name_async(address, client, new_name))
 
@@ -256,7 +284,7 @@ class ConnectionManager(QObject):
         client = None
         try:
             if BleakClient is None:
-                raise RuntimeError("Bleak 未安装")
+                raise RuntimeError(tr("Bleak 未安装", "Bleak is not installed"))
             client = BleakClient(
                 connect_address,
                 disconnected_callback=lambda c: self._on_ble_disconnected(address),
@@ -267,9 +295,13 @@ class ConnectionManager(QObject):
             self._clients[address] = client
             self._services[address] = services
             self._pending.discard(address)
-            self.state_changed.emit(address, ConnectionState.CONNECTED.value, "GATT 已连接")
+            self.state_changed.emit(address, ConnectionState.CONNECTED.value, tr("GATT 已连接", "GATT connected"))
             self.services_ready.emit(address, services)
-            self._log("INFO", address, "BLE GATT 已连接，发现 %d 个服务" % len(services))
+            self._log(
+                "INFO",
+                address,
+                tr("BLE GATT 已连接，发现 %d 个服务", "BLE GATT connected · Services found %d") % len(services),
+            )
             await self._read_telemetry_async(address, client)
             await self._start_standard_notifications(address, client, services)
         except Exception as exc:
@@ -280,8 +312,10 @@ class ConnectionManager(QObject):
                 except Exception:
                     pass
             self._clients.pop(address, None)
-            self.state_changed.emit(address, ConnectionState.FAILED.value, "连接失败：%s" % exc)
-            self._log("ERROR", address, "BLE 连接失败：%s" % exc)
+            self.state_changed.emit(
+                address, ConnectionState.FAILED.value, tr("连接失败：%s", "Connection failed. %s") % exc,
+            )
+            self._log("ERROR", address, tr("BLE 连接失败：%s", "BLE connection failed. %s") % exc)
 
     def _extract_services(self, client: object) -> List[GattServiceInfo]:
         collection = getattr(client, "services", None)
@@ -291,12 +325,12 @@ class ConnectionManager(QObject):
         characteristic_count = 0
         for service in collection:
             if len(result) >= MAX_SERVICES:
-                raise ValueError("设备服务数量超过安全限制")
+                raise ValueError(tr("设备服务数量超过安全限制", "Device service count exceeds the safety limit"))
             chars: List[GattCharacteristicInfo] = []
             for char in getattr(service, "characteristics", []) or []:
                 characteristic_count += 1
                 if characteristic_count > MAX_CHARACTERISTICS:
-                    raise ValueError("设备特征值数量超过安全限制")
+                    raise ValueError(tr("设备特征值数量超过安全限制", "Device characteristic count exceeds the safety limit"))
                 try:
                     props = [str(p) for p in (getattr(char, "properties", []) or [])]
                 except TypeError:
@@ -327,28 +361,28 @@ class ConnectionManager(QObject):
             if client is not None:
                 await client.disconnect()  # type: ignore[attr-defined]
         except Exception as exc:
-            self._log("WARN", address, "断开时发生错误：%s" % exc)
+            self._log("WARN", address, tr("断开时发生错误：%s", "Could not disconnect. %s") % exc)
         finally:
             self._system_connected.discard(address)
             self._demo_connected.discard(address)
             self._services.pop(address, None)
-            self.state_changed.emit(address, ConnectionState.DISCONNECTED.value, "已断开连接")
+            self.state_changed.emit(address, ConnectionState.DISCONNECTED.value, tr("已断开连接", "Disconnected"))
 
     def _on_ble_disconnected(self, address: str) -> None:
         if address in self._clients:
-            self._log("WARN", address, "BLE 连接意外断开")
+            self._log("WARN", address, tr("BLE 连接意外断开", "BLE connection lost"))
         self._clients.pop(address, None)
         self._services.pop(address, None)
-        self.state_changed.emit(address, ConnectionState.DISCONNECTED.value, "设备已断开")
+        self.state_changed.emit(address, ConnectionState.DISCONNECTED.value, tr("设备已断开", "Device disconnected"))
 
     async def _read_async(self, address: str, client: object, uuid: str) -> None:
         try:
             payload = await self._read_limited(client, uuid)
             self.value_received.emit(address, uuid, payload, "read")
-            self._log("INFO", address, "读取 %s -> %s" % (short_uuid(uuid), payload.hex(" ")))
+            self._log("INFO", address, tr("读取 %s -> %s", "Read %s → %s") % (short_uuid(uuid), payload.hex(" ")))
         except Exception as exc:
-            self.operation_finished.emit(address, "读取失败：%s" % exc, False)
-            self._log("ERROR", address, "读取失败 %s：%s" % (short_uuid(uuid), exc))
+            self.operation_finished.emit(address, tr("读取失败：%s", "Read failed. %s") % exc, False)
+            self._log("ERROR", address, tr("读取失败 %s：%s", "Could not read %s. %s") % (short_uuid(uuid), exc))
 
     async def _write_async(
         self, address: str, client: object, uuid: str, data: bytes, response: bool
@@ -356,11 +390,11 @@ class ConnectionManager(QObject):
         try:
             await client.write_gatt_char(uuid, data, response=response)  # type: ignore[attr-defined]
             self.value_received.emit(address, uuid, data, "write")
-            self.operation_finished.emit(address, "写入成功", True)
-            self._log("INFO", address, "写入 %s <- %s" % (short_uuid(uuid), data.hex(" ")))
+            self.operation_finished.emit(address, tr("写入成功", "Write successful"), True)
+            self._log("INFO", address, tr("写入 %s <- %s", "Write %s ← %s") % (short_uuid(uuid), data.hex(" ")))
         except Exception as exc:
-            self.operation_finished.emit(address, "写入失败：%s" % exc, False)
-            self._log("ERROR", address, "写入失败 %s：%s" % (short_uuid(uuid), exc))
+            self.operation_finished.emit(address, tr("写入失败：%s", "Write failed. %s") % exc, False)
+            self._log("ERROR", address, tr("写入失败 %s：%s", "Could not write to %s. %s") % (short_uuid(uuid), exc))
 
     async def _toggle_notify_async(self, address: str, client: object, uuid: str) -> None:
         key = (address, uuid)
@@ -368,26 +402,39 @@ class ConnectionManager(QObject):
             if key in self._notifying:
                 await client.stop_notify(uuid)  # type: ignore[attr-defined]
                 self._notifying.discard(key)
-                self.operation_finished.emit(address, "已取消通知订阅", True)
+                self.operation_finished.emit(address, tr("已取消通知订阅", "Unsubscribed from notifications"), True)
             else:
                 await client.start_notify(  # type: ignore[attr-defined]
                     uuid,
                     lambda _char, data: self._receive_notification(address, uuid, data),
                 )
                 self._notifying.add(key)
-                self.operation_finished.emit(address, "已订阅通知", True)
+                self.operation_finished.emit(address, tr("已订阅通知", "Subscribed to notifications"), True)
         except Exception as exc:
-            self.operation_finished.emit(address, "通知订阅失败：%s" % exc, False)
-            self._log("ERROR", address, "通知订阅失败 %s：%s" % (short_uuid(uuid), exc))
+            self.operation_finished.emit(
+                address, tr("通知订阅失败：%s", "Could not subscribe to notifications. %s") % exc, False,
+            )
+            self._log(
+                "ERROR",
+                address,
+                tr("通知订阅失败 %s：%s", "Could not subscribe to notifications for %s. %s") % (short_uuid(uuid), exc),
+            )
 
     async def _write_name_async(self, address: str, client: object, new_name: str) -> None:
         try:
             await client.write_gatt_char(DEVICE_NAME_UUID, new_name.encode("utf-8"), response=True)  # type: ignore[attr-defined]
-            self.operation_finished.emit(address, "GAP Device Name 已写入；系统配对名称可能不会变化", True)
-            self._log("INFO", address, "写入 GAP Device Name：%s" % new_name)
+            self.operation_finished.emit(
+                address,
+                tr(
+                    "GAP Device Name 已写入；系统配对名称可能不会变化",
+                    "GAP device name saved. Your system may still show the old name.",
+                ),
+                True,
+            )
+            self._log("INFO", address, tr("写入 GAP Device Name：%s", "Set the GAP device name to %s") % new_name)
         except Exception as exc:
-            self.operation_finished.emit(address, "重命名失败：%s" % exc, False)
-            self._log("ERROR", address, "重命名失败：%s" % exc)
+            self.operation_finished.emit(address, tr("重命名失败：%s", "Could not rename device. %s") % exc, False)
+            self._log("ERROR", address, tr("重命名失败：%s", "Could not rename device. %s") % exc)
 
     # ------------------------------------------------------------------
     # Telemetry
@@ -395,7 +442,7 @@ class ConnectionManager(QObject):
     async def _read_limited(self, client: object, uuid: str) -> bytes:
         data = await client.read_gatt_char(uuid)  # type: ignore[attr-defined]
         if len(data) > MAX_GATT_BYTES:
-            raise ValueError("设备读取数据超过 512 字节限制")
+            raise ValueError(tr("设备读取数据超过 512 字节限制", "Data exceeds the 512-byte read limit"))
         return bytes(data)
 
     async def _read_telemetry_async(self, address: str, client: object) -> None:
@@ -407,7 +454,7 @@ class ConnectionManager(QObject):
                 telemetry.battery = parse_battery_level(bytes(data))
                 telemetry.extra["battery_source"] = "标准 GATT · Battery Level 0x2A19"
             except Exception as exc:
-                self._log("WARN", address, "读取电量失败：%s" % exc)
+                self._log("WARN", address, tr("读取电量失败：%s", "Could not read battery level. %s") % exc)
         for short, attr in (
             ("2a26", "firmware"),
             ("2a24", "model"),
@@ -420,13 +467,13 @@ class ConnectionManager(QObject):
                 data = await self._read_limited(client, chars[short])
                 setattr(telemetry, attr, parse_utf8(bytes(data)))
             except Exception as exc:
-                self._log("WARN", address, "读取 %s 失败：%s" % (short, exc))
+                self._log("WARN", address, tr("读取 %s 失败：%s", "Could not read %s. %s") % (short, exc))
         telemetry.updated_at = time.time()
         self.telemetry_changed.emit(address, telemetry)
         self._log(
             "INFO",
             address,
-            "遥测：电量=%s 固件=%s 型号=%s"
+            tr("遥测：电量=%s 固件=%s 型号=%s", "Device data · Battery %s · Firmware %s · Model %s")
             % (
                 telemetry.battery if telemetry.battery is not None else "—",
                 telemetry.firmware or "—",
@@ -454,9 +501,13 @@ class ConnectionManager(QObject):
 
             await client.start_notify(uid, callback)  # type: ignore[attr-defined]
             self._notifying.add((address, uid))
-            self._log("INFO", address, "已订阅心率测量通知")
+            self._log("INFO", address, tr("已订阅心率测量通知", "Subscribed to heart rate notifications"))
         except Exception as exc:
-            self._log("WARN", address, "订阅心率通知失败：%s" % exc)
+            self._log(
+                "WARN",
+                address,
+                tr("订阅心率通知失败：%s", "Could not subscribe to heart rate notifications. %s") % exc,
+            )
 
     def _receive_notification(self, address: str, uuid: str, data) -> Optional[bytes]:
         if len(data) > MAX_GATT_BYTES:
@@ -489,7 +540,7 @@ class ConnectionManager(QObject):
         try:
             ok, message = future.result()
         except Exception as exc:
-            ok, message = False, "系统连接操作失败：%s" % exc
+            ok, message = False, tr("系统连接操作失败：%s", "System connection request failed. %s") % exc
         self._system_result.emit(address, connecting, bool(ok), str(message))
 
     def _on_system_result(self, address: str, connecting: bool, ok: bool, message: str) -> None:
@@ -520,16 +571,24 @@ class ConnectionManager(QObject):
         self._demo_connected.add(device.address)
         services = demo_services(device)
         self._services[device.address] = services
-        self.state_changed.emit(device.address, ConnectionState.CONNECTED.value, "演示模式：已连接")
+        self.state_changed.emit(
+            device.address, ConnectionState.CONNECTED.value, tr("演示模式：已连接", "Demo · Connected"),
+        )
         self.services_ready.emit(device.address, services)
         self.telemetry_changed.emit(device.address, demo_telemetry(device))
-        self._log("INFO", device.address, "演示设备已连接（不会发送真实数据）")
+        self._log(
+            "INFO",
+            device.address,
+            tr("演示设备已连接（不会发送真实数据）", "Demo device connected. No data will be sent to real devices."),
+        )
 
     def _demo_disconnect(self, address: str) -> None:
         self._demo_connected.discard(address)
         self._services.pop(address, None)
-        self.state_changed.emit(address, ConnectionState.DISCONNECTED.value, "演示模式：已断开")
-        self._log("INFO", address, "演示设备已断开")
+        self.state_changed.emit(
+            address, ConnectionState.DISCONNECTED.value, tr("演示模式：已断开", "Demo · Disconnected"),
+        )
+        self._log("INFO", address, tr("演示设备已断开", "Demo device disconnected"))
 
     # ------------------------------------------------------------------
     def _log(self, level: str, address: str, message: str) -> None:

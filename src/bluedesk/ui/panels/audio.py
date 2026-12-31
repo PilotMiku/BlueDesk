@@ -1,22 +1,18 @@
 """Headphone / speaker / car-audio control panel."""
 from __future__ import annotations
 
-from typing import Optional
-
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QGridLayout,
     QHBoxLayout,
     QPushButton,
     QSlider,
     QVBoxLayout,
-    QWidget,
 )
 
+from ...i18n import tr
+from ..theme import color
 from ..widgets import PlainLabel as QLabel
-from ...models import DeviceInfo, Telemetry
-from ..theme import ACCENT, MUTED
-from ..widgets import Card, MetricTile, RssiBars, make_button, make_pill
+from ..widgets import MetricTile, make_button
 from .base import ControlPanel
 
 
@@ -28,15 +24,15 @@ class AudioPanel(ControlPanel):
         top = QHBoxLayout()
         top.setSpacing(13)
         volume, volume_body = self.card(
-            "输出音量", "控制系统当前音频输出", ("系统级", "blue"), add=False
+            tr("输出音量", "Volume"), tr("控制系统当前音频输出", "Current system output"), (tr("系统级", "System"), "blue"), add=False
         )
         percent_row = QHBoxLayout()
         self.percent = QLabel("—")
         self.percent.setObjectName("PercentBig")
-        self.percent.setStyleSheet("color: #cfe0ff;")
+        self.percent.setStyleSheet("color: %s;" % color("text"))
         percent_row.addWidget(self.percent)
         percent_row.addStretch(1)
-        self.volume_state = QLabel("拖动滑杆调整")
+        self.volume_state = QLabel(tr("拖动滑杆调整", "Drag to adjust"))
         self.volume_state.setObjectName("Faint")
         percent_row.addWidget(self.volume_state, 0, Qt.AlignBottom)
         volume_body.addLayout(percent_row)
@@ -46,10 +42,10 @@ class AudioPanel(ControlPanel):
         self.volume_slider.valueChanged.connect(self._volume_changed)
         volume_body.addWidget(self.volume_slider)
         controls = QHBoxLayout()
-        self.mute_btn = make_button("静音", "ghost", "切换系统静音")
+        self.mute_btn = make_button(tr("静音", "Mute"), "ghost", tr("切换系统静音", "Toggle system mute"))
         self.mute_btn.clicked.connect(self._toggle_mute)
         controls.addWidget(self.mute_btn)
-        sound = make_button("声音设置", "ghost")
+        sound = make_button(tr("声音设置", "Sound settings"), "ghost")
         sound.clicked.connect(self.controller.open_sound_settings)
         controls.addWidget(sound)
         controls.addStretch(1)
@@ -63,25 +59,27 @@ class AudioPanel(ControlPanel):
 
         metrics = QHBoxLayout()
         metrics.setSpacing(10)
-        self.signal_tile = MetricTile("信号强度", "—", "RSSI")
-        self.signal_tile.value.setStyleSheet("color: #8db4ff;")
-        self.link_tile = MetricTile("连接状态", "未连接", "系统 / GATT")
-        self.type_tile = MetricTile("音频链路", self.device.transport.label, "A2DP / AVRCP")
+        self.signal_tile = MetricTile(tr("信号强度", "Signal"), "—", "RSSI")
+        self.signal_tile.value.setStyleSheet("color: %s;" % color("accent"))
+        self.link_tile = MetricTile(tr("连接状态", "Connection"), tr("未连接", "Disconnected"), tr("系统 / GATT", "System / GATT"))
+        self.type_tile = MetricTile(tr("音频链路", "Audio link"), self.device.transport.label, "A2DP / AVRCP")
         metrics.addWidget(self.signal_tile)
         metrics.addWidget(self.link_tile)
         metrics.addWidget(self.type_tile)
         self.layout.addLayout(metrics)
 
         media, media_body = self.card(
-            "媒体控制", "发送系统媒体按键；macOS 通过 AppleScript 控制播放器", ("系统级", "blue")
+            tr("媒体控制", "Playback"),
+            tr("发送系统媒体按键；macOS 通过 AppleScript 控制播放器", "Uses system media keys. On macOS, BlueDesk uses AppleScript."),
+            (tr("系统级", "System"), "blue"),
         )
         media_row = QHBoxLayout()
         media_row.setSpacing(8)
         for command, icon, label in (
-            ("previous", "⏮", "上一首"),
-            ("play_pause", "⏯", "播放 / 暂停"),
-            ("next", "⏭", "下一首"),
-            ("stop", "⏹", "停止"),
+            ("previous", "⏮", tr("上一首", "Previous")),
+            ("play_pause", "⏯", tr("播放 / 暂停", "Play / Pause")),
+            ("next", "⏭", tr("下一首", "Next")),
+            ("stop", "⏹", tr("停止", "Stop")),
         ):
             button = QPushButton("%s\n%s" % (icon, label))
             button.setProperty("variant", "media")
@@ -90,13 +88,15 @@ class AudioPanel(ControlPanel):
             button.clicked.connect(lambda _checked=False, cmd=command: self.controller.media_command(cmd))
             media_row.addWidget(button)
         media_body.addLayout(media_row)
-        hint = QLabel("媒体指令作用于当前系统默认播放器 / 输出设备，不使用蓝牙私有协议。")
+        hint = QLabel(tr("媒体指令作用于当前系统默认播放器 / 输出设备，不使用蓝牙私有协议。", "Controls the system’s default player and audio output."))
         hint.setObjectName("Faint")
         hint.setWordWrap(True)
         media_body.addWidget(hint)
 
         self.eq_card, eq_body = self.card(
-            "音效均衡器", "5 段 EQ · 标准 A2DP 不携带设备 EQ 指令", ("需要厂商协议", "red")
+            tr("音效均衡器", "Equalizer"),
+            tr("5 段 EQ · 标准 A2DP 不携带设备 EQ 指令", "5 bands · A2DP lacks device EQ controls"),
+            (tr("需要厂商协议", "Needs vendor support"), "red"),
         )
         eq_row = QHBoxLayout()
         eq_row.setSpacing(16)
@@ -126,9 +126,9 @@ class AudioPanel(ControlPanel):
         eq_row.addStretch(1)
         eq_body.addLayout(eq_row)
         apply_row = QHBoxLayout()
-        apply = make_button("应用到设备", "primary")
+        apply = make_button(tr("应用到设备", "Apply to device"), "primary")
         apply.setEnabled(False)
-        reset = make_button("重置", "ghost")
+        reset = make_button(tr("重置", "Reset"), "ghost")
         reset.setEnabled(False)
         apply_row.addWidget(apply)
         apply_row.addWidget(reset)
@@ -136,9 +136,14 @@ class AudioPanel(ControlPanel):
         eq_body.addLayout(apply_row)
 
         self.notice(
-            "高级音频功能需要厂商协议",
-            "音量与媒体传输使用系统能力。EQ、降噪、空间音频、固件升级通常依赖 Sony / Bose / "
-            "Jabra / Apple 等厂商私有 GATT 或 RFCOMM 协议，当前版本只提供可替换的协议适配层与界面占位。",
+            tr("高级音频功能需要厂商协议", "Advanced audio requires a vendor protocol"),
+            tr(
+                "音量与媒体传输使用系统能力。EQ、降噪、空间音频、固件升级通常依赖 Sony / Bose / "
+                "Jabra / Apple 等厂商私有 GATT 或 RFCOMM 协议，当前版本只提供可替换的协议适配层与界面占位。",
+                "Volume and playback use system controls. EQ, noise cancellation, spatial audio and "
+                "firmware updates often require a manufacturer’s own GATT or RFCOMM protocol. These "
+                "controls are placeholders until an adapter is available.",
+            ),
         )
 
         QTimer.singleShot(0, self._load_volume)
@@ -160,13 +165,13 @@ class AudioPanel(ControlPanel):
 
     def _toggle_mute(self) -> None:
         self._muted = not self._muted
-        self.mute_btn.setText("取消静音" if self._muted else "静音")
+        self.mute_btn.setText(tr("取消静音", "Unmute") if self._muted else tr("静音", "Mute"))
         self.controller.set_muted(self._muted)
 
     def refresh(self) -> None:
         self.signal_tile.set_value(
             "%d dBm" % self.device.rssi if self.device.rssi is not None else "—",
-            "信号强度",
+            "RSSI",
         )
         self.link_tile.set_value(self.device.state.label, self.device.transport.label)
         self.type_tile.set_value(self.device.transport.label, "A2DP / AVRCP")

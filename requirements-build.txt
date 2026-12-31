@@ -1,0 +1,13 @@
+# Use a clean packaging environment to avoid bundling optional Qt WebEngine components.
+PySide6-Essentials==6.12.0
+bleak==3.0.2
+pyobjc-core==12.2.2 ; sys_platform == 'darwin'
+pyobjc-framework-Cocoa==12.2.2 ; sys_platform == 'darwin'
+pyobjc-framework-CoreBluetooth==12.2.2 ; sys_platform == 'darwin'
+pyobjc-framework-IOBluetooth==12.2.2 ; sys_platform == 'darwin'
+pyobjc-framework-libdispatch==12.2.2 ; sys_platform == 'darwin'
+pycaw==20260927 ; sys_platform == 'win32'
+winrt-runtime==4.2.1 ; sys_platform == 'win32'
+comtypes==1.5.1 ; sys_platform == 'win32'
+PyInstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11

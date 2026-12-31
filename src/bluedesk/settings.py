@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .models import DeviceInfo, LogEntry
+from .i18n import LANGUAGES, tr
 
 APP_DIR_NAME = "BlueDesk"
 SETTINGS_FILE = "settings.json"
@@ -48,6 +49,9 @@ class AppSettings:
     scan_timeout_seconds: int = 0
     last_filter: str = "all"
     window_geometry: str = ""
+    language: str = "system"
+    appearance: str = "system"
+    reduce_motion: bool = False
 
     def add_recent(self, device: DeviceInfo) -> None:
         data = device.to_dict()
@@ -90,6 +94,9 @@ class SettingsStore:
             scan_timeout_seconds=int(raw.get("scan_timeout_seconds") or 0),
             last_filter=str(raw.get("last_filter") or "all"),
             window_geometry=str(raw.get("window_geometry") or ""),
+            language=raw["language"] if raw.get("language") in LANGUAGES else "system",
+            appearance=raw["appearance"] if raw.get("appearance") in ("light", "dark") else "system",
+            reduce_motion=raw.get("reduce_motion") is True,
         )
         recent = raw.get("recent_devices")
         if isinstance(recent, list):
@@ -118,6 +125,9 @@ class SettingsStore:
             "scan_timeout_seconds": self.settings.scan_timeout_seconds,
             "last_filter": self.settings.last_filter,
             "window_geometry": self.settings.window_geometry,
+            "language": self.settings.language,
+            "appearance": self.settings.appearance,
+            "reduce_motion": self.settings.reduce_motion,
         }
         text = json.dumps(payload, ensure_ascii=False, indent=2)
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -200,7 +210,7 @@ class LogStore:
             "privacy_version": 1, "time": entry.timestamp,
             "level": entry.level if entry.level in {"INFO", "DEBUG", "WARN", "ERROR", "DATA"} else "INFO",
             "category": category, "address": address,
-            "message": "事件详情已隐藏，仅保留时间、级别和分类", "data": "",
+            "message": tr("事件详情已隐藏，仅保留时间、级别和分类", "Details hidden. Only time, level and category are retained."), "data": "",
         }
 
     def _file(self, index: int) -> Path:

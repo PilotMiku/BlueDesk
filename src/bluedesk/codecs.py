@@ -7,6 +7,8 @@ import math
 import re
 from typing import Iterable, List, Optional
 
+from .i18n import tr
+
 
 class CodecError(ValueError):
     pass
@@ -19,11 +21,11 @@ def parse_hex(text: str) -> bytes:
     if not cleaned:
         return b""
     if len(cleaned) % 2:
-        raise CodecError("HEX 长度必须为偶数")
+        raise CodecError(tr("HEX 长度必须为偶数", "Enter an even number of hex digits"))
     try:
         return bytes.fromhex(cleaned)
     except ValueError as exc:
-        raise CodecError("包含非 HEX 字符: %s" % exc) from exc
+        raise CodecError(tr("包含非 HEX 字符: %s", "Invalid hex input (%s)") % exc) from exc
 
 
 def format_hex(data: bytes, separator: str = " ", upper: bool = True) -> str:
@@ -72,9 +74,9 @@ def build_dpi_packet(dpi: int, profile: int = 1, header: int = 0xA5) -> bytes:
     UUID in protocols/vendor_examples.py with the protocol from the vendor SDK.
     """
     if not 100 <= dpi <= 32000:
-        raise CodecError("DPI 必须在 100..32000 之间")
+        raise CodecError(tr("DPI 必须在 100..32000 之间", "DPI must be between 100 and 32,000"))
     if not 1 <= profile <= 5:
-        raise CodecError("配置档必须在 1..5 之间")
+        raise CodecError(tr("配置档必须在 1..5 之间", "Choose a profile from 1 to 5"))
     body = bytes([header & 0xFF, 0x01, profile & 0xFF, dpi & 0xFF, (dpi >> 8) & 0xFF])
     return body + bytes([checksum8_xor(body)])
 

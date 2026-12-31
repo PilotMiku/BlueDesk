@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from .i18n import tr
+
 
 class DeviceType(str, Enum):
     """Device categories understood by the control-panel router."""
@@ -26,30 +28,39 @@ class DeviceType(str, Enum):
 
     @property
     def label(self) -> str:
+        return tr(*self._labels)
+
+    @property
+    def stored_label(self) -> str:
+        """Keep previously persisted classification text independent of UI language."""
+        return self._labels[0]
+
+    @property
+    def _labels(self) -> Tuple[str, str]:
         return {
-            DeviceType.HEADPHONES: "耳机 / 头戴",
-            DeviceType.SPEAKER: "音箱",
-            DeviceType.CAR_AUDIO: "车载音频",
-            DeviceType.MOUSE: "鼠标",
-            DeviceType.KEYBOARD: "键盘",
-            DeviceType.GAMEPAD: "游戏手柄",
-            DeviceType.WEARABLE: "手表 / 手环",
-            DeviceType.PHONE: "手机",
-            DeviceType.UNKNOWN: "通用蓝牙设备",
+            DeviceType.HEADPHONES: ("耳机 / 头戴", "Headphones"),
+            DeviceType.SPEAKER: ("音箱", "Speaker"),
+            DeviceType.CAR_AUDIO: ("车载音频", "Car audio"),
+            DeviceType.MOUSE: ("鼠标", "Mouse"),
+            DeviceType.KEYBOARD: ("键盘", "Keyboard"),
+            DeviceType.GAMEPAD: ("游戏手柄", "Game controller"),
+            DeviceType.WEARABLE: ("手表 / 手环", "Watch or band"),
+            DeviceType.PHONE: ("手机", "Phone"),
+            DeviceType.UNKNOWN: ("通用蓝牙设备", "Bluetooth device"),
         }[self]
 
     @property
     def short_label(self) -> str:
         return {
-            DeviceType.HEADPHONES: "耳机",
-            DeviceType.SPEAKER: "音箱",
-            DeviceType.CAR_AUDIO: "车载",
-            DeviceType.MOUSE: "鼠标",
-            DeviceType.KEYBOARD: "键盘",
-            DeviceType.GAMEPAD: "手柄",
-            DeviceType.WEARABLE: "穿戴",
-            DeviceType.PHONE: "手机",
-            DeviceType.UNKNOWN: "通用",
+            DeviceType.HEADPHONES: tr("耳机", "Headphones"),
+            DeviceType.SPEAKER: tr("音箱", "Speaker"),
+            DeviceType.CAR_AUDIO: tr("车载", "Car"),
+            DeviceType.MOUSE: tr("鼠标", "Mouse"),
+            DeviceType.KEYBOARD: tr("键盘", "Keyboard"),
+            DeviceType.GAMEPAD: tr("手柄", "Gamepad"),
+            DeviceType.WEARABLE: tr("穿戴", "Wearable"),
+            DeviceType.PHONE: tr("手机", "Phone"),
+            DeviceType.UNKNOWN: tr("通用", "Generic"),
         }[self]
 
     @property
@@ -89,9 +100,9 @@ class Transport(str, Enum):
     def label(self) -> str:
         return {
             Transport.BLE: "BLE",
-            Transport.CLASSIC: "经典蓝牙",
-            Transport.DUAL: "双模",
-            Transport.UNKNOWN: "未知传输",
+            Transport.CLASSIC: tr("经典蓝牙", "Classic"),
+            Transport.DUAL: tr("双模", "Dual mode"),
+            Transport.UNKNOWN: tr("未知传输", "Unknown transport"),
         }[self]
 
 
@@ -105,11 +116,11 @@ class ConnectionState(str, Enum):
     @property
     def label(self) -> str:
         return {
-            ConnectionState.DISCONNECTED: "未连接",
-            ConnectionState.CONNECTING: "连接中",
-            ConnectionState.CONNECTED: "已连接",
-            ConnectionState.DISCONNECTING: "断开中",
-            ConnectionState.FAILED: "连接失败",
+            ConnectionState.DISCONNECTED: tr("未连接", "Disconnected"),
+            ConnectionState.CONNECTING: tr("连接中", "Connecting"),
+            ConnectionState.CONNECTED: tr("已连接", "Connected"),
+            ConnectionState.DISCONNECTING: tr("断开中", "Disconnecting"),
+            ConnectionState.FAILED: tr("连接失败", "Connection failed"),
         }[self]
 
 
@@ -125,6 +136,39 @@ def _as_int(value: Any) -> Optional[int]:
         return int(text, 10)
     except (TypeError, ValueError):
         return None
+
+
+# The original strings are also stored in recent devices. Translate known
+# reasons only at display time so existing records follow language switches.
+_CLASSIFICATION_TEXT = {
+    "CoD 音频设备 -> 耳机": "CoD · Headphones",
+    "CoD 音频设备 -> 车载音响": "CoD · Car audio",
+    "CoD 音频设备 -> 音箱": "CoD · Speaker",
+    "CoD 仅声明麦克风": "CoD · Microphone only",
+    "CoD 外设 -> 键盘": "CoD · Keyboard",
+    "CoD 外设 -> 鼠标": "CoD · Mouse",
+    "CoD 外设 -> 手柄": "CoD · Game controller",
+    "CoD 可穿戴/健康设备": "CoD · Wearable or health device",
+    "CoD 手机": "CoD · Phone",
+    "CoD 玩具/游戏设备": "CoD · Toy or gaming device",
+    "BLE Appearance HID 键盘": "BLE appearance · HID keyboard",
+    "BLE Appearance HID 鼠标/触控板": "BLE appearance · HID mouse or trackpad",
+    "BLE Appearance HID 手柄": "BLE appearance · HID game controller",
+    "BLE Appearance 可穿戴设备": "BLE appearance · Wearable",
+    "BLE Appearance 音频设备": "BLE appearance · Audio device",
+    "BLE Appearance 手机": "BLE appearance · Phone",
+    "服务 UUID 为耳机/免提": "Headset or hands-free service UUID",
+    "服务 UUID 为 A2DP 音频": "A2DP audio service UUID",
+    "服务 UUID 为 AVRCP 音频控制": "AVRCP media control service UUID",
+    "服务 UUID 为健康/运动数据": "Health or fitness service UUID",
+    "Apple 耳机广播数据": "Apple headphone advertisement",
+    "无足够特征，归类为通用蓝牙设备": "Insufficient information to identify a more specific device type",
+    "设备名称命中鼠标关键词": "Device name matches a mouse",
+    "设备名称命中键盘关键词": "Device name matches a keyboard",
+    "设备名称命中手柄关键词": "Device name matches a game controller",
+    "设备名称命中音箱关键词": "Device name matches a speaker",
+    "设备名称命中车载关键词": "Device name matches a car audio system",
+}
 
 
 @dataclass
@@ -168,7 +212,26 @@ class DeviceInfo:
 
     @property
     def display_name(self) -> str:
-        return self.name.strip() or "未命名蓝牙设备"
+        return self.name.strip() or tr("未命名蓝牙设备", "Unnamed Bluetooth device")
+
+    @property
+    def classification_label(self) -> str:
+        reason = self.classification_reason
+        for prefix, english in (
+            ("系统设备类型提示为 ", "System device type · "),
+            ("设备名称命中关键词 /", "Device name matches /"),
+        ):
+            if reason.startswith(prefix):
+                return tr(prefix, english) + reason[len(prefix):]
+        base, refined, _ = reason.partition("；名称细化为 ")
+        if refined and base in _CLASSIFICATION_TEXT:
+            return tr(reason, _CLASSIFICATION_TEXT[base] + " · Name suggests " + self.device_type.label)
+        if reason.endswith("（演示数据）"):
+            key = reason.removesuffix("（演示数据）")
+            if key in _CLASSIFICATION_TEXT:
+                return tr(reason, _CLASSIFICATION_TEXT[key] + " (demo)")
+        key = reason.removesuffix(" · Audio Service")
+        return tr(key, _CLASSIFICATION_TEXT.get(key, key)) + reason[len(key):]
 
     @property
     def short_address(self) -> str:
@@ -176,7 +239,7 @@ class DeviceInfo:
         if not addr:
             return "—"
         if addr.startswith("macos:"):
-            return "macOS 配对设备"
+            return tr("macOS 配对设备", "Paired on macOS")
         if len(addr) > 20:
             return addr[:8] + "…" + addr[-4:]
         return addr
@@ -393,6 +456,16 @@ class Telemetry:
     extra: Dict[str, Any] = field(default_factory=dict)
     updated_at: float = 0.0
 
+    @property
+    def battery_source(self) -> str:
+        source = self.extra.get("battery_source") or ""
+        descriptions = {
+            "演示数据": "Demo data",
+            "macOS 系统报告": "macOS System Report",
+            "标准 GATT · Battery Level 0x2A19": "GATT · Battery Level 0x2A19",
+        }
+        return tr(source, descriptions.get(source, source))
+
     def merge(self, other: "Telemetry") -> None:
         for name in (
             "battery",
@@ -471,13 +544,13 @@ class DeviceCapabilities:
         if self.dpi:
             names.append("DPI")
         if self.polling_rate:
-            names.append("轮询率")
+            names.append(tr("轮询率", "Polling rate"))
         if self.key_mapping:
-            names.append("按键映射")
+            names.append(tr("按键映射", "Button mapping"))
         if self.backlight:
-            names.append("背光")
+            names.append(tr("背光", "Backlight"))
         if self.steps:
-            names.append("步数")
+            names.append(tr("步数", "Steps"))
         return tuple(names)
 
 
@@ -569,7 +642,13 @@ def rssi_label(rssi: Optional[int]) -> str:
     if rssi is None:
         return "RSSI —"
     bars = rssi_to_bars(rssi)
-    quality = {4: "极佳", 3: "良好", 2: "一般", 1: "较弱", 0: "未知"}[bars]
+    quality = {
+        4: tr("极佳", "Excellent"),
+        3: tr("良好", "Good"),
+        2: tr("一般", "Fair"),
+        1: tr("较弱", "Weak"),
+        0: tr("未知", "Unknown"),
+    }[bars]
     return "RSSI %s dBm · %s" % (rssi, quality)
 
 

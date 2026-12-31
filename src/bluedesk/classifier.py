@@ -515,7 +515,7 @@ def explain_device(
                 name_result.device_type,
                 0.82,
                 "appearance+name",
-                "%s；名称细化为 %s" % (appearance_result.reason, name_result.device_type.label),
+                "%s；名称细化为 %s" % (appearance_result.reason, name_result.device_type.stored_label),
             )
         return appearance_result
 
@@ -528,7 +528,7 @@ def explain_device(
                     name_result.device_type,
                     0.84,
                     "service+name",
-                    "%s；名称细化为 %s" % (service_result.reason, name_result.device_type.label),
+                    "%s；名称细化为 %s" % (service_result.reason, name_result.device_type.stored_label),
                 )
         return service_result
 

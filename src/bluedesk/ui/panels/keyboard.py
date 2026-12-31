@@ -4,8 +4,9 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QSlider
 
+from ...i18n import tr
+from ..theme import color
 from ..widgets import PlainLabel as QLabel
-from ...models import DeviceInfo, Telemetry
 from ..widgets import MetricTile, make_button, make_pill
 from .base import ControlPanel
 
@@ -15,16 +16,16 @@ class KeyboardPanel(ControlPanel):
         top = QHBoxLayout()
         top.setSpacing(13)
         light, light_body = self.card(
-            "背光亮度", "调节键盘背光与灯效", ("需要厂商协议", "red"), add=False
+            tr("背光亮度", "Backlight"), tr("调节键盘背光与灯效", "Brightness and effects"), (tr("需要厂商协议", "Needs vendor support"), "red"), add=False
         )
         row = QHBoxLayout()
         self.light_value = QLabel("%d%%" % int(self.device.metadata.get("backlight") or 65))
         self.light_value.setObjectName("PercentBig")
-        self.light_value.setStyleSheet("color: #9fe6a5;")
+        self.light_value.setStyleSheet("color: %s;" % color("green"))
         row.addWidget(self.light_value)
         row.addStretch(1)
-        self.light_state = make_pill("未加载协议", "red")
-        row.addWidget(self.light_state)
+        self.light_state = make_pill(tr("未加载协议", "No protocol"), "red")
+        row.addWidget(self.light_state, 0, Qt.AlignVCenter)
         light_body.addLayout(row)
         self.light_slider = QSlider(Qt.Horizontal)
         self.light_slider.setRange(0, 100)
@@ -34,10 +35,10 @@ class KeyboardPanel(ControlPanel):
         light_body.addWidget(self.light_slider)
         mode_row = QHBoxLayout()
         self.mode = QComboBox()
-        self.mode.addItems(["常亮", "呼吸", "涟漪", "星光", "关闭"])
+        self.mode.addItems([tr("常亮", "Steady"), tr("呼吸", "Breathing"), tr("涟漪", "Ripple"), tr("星光", "Starlight"), tr("关闭", "Off")])
         self.mode.setEnabled(False)
         mode_row.addWidget(self.mode, 1)
-        self.apply = make_button("应用", "primary")
+        self.apply = make_button(tr("应用", "Apply"), "primary")
         self.apply.setEnabled(False)
         mode_row.addWidget(self.apply)
         light_body.addLayout(mode_row)
@@ -50,33 +51,35 @@ class KeyboardPanel(ControlPanel):
 
         metrics = QHBoxLayout()
         metrics.setSpacing(10)
-        self.signal_tile = MetricTile("信号强度", "—", "RSSI")
-        self.layout_tile = MetricTile("布局", str(self.device.metadata.get("layout") or "—"), "ANSI / ISO")
-        self.link_tile = MetricTile("连接状态", "未连接", "BLE HID")
+        self.signal_tile = MetricTile(tr("信号强度", "Signal"), "—", "RSSI")
+        self.layout_tile = MetricTile(tr("布局", "Layout"), str(self.device.metadata.get("layout") or "—"), "ANSI / ISO")
+        self.link_tile = MetricTile(tr("连接状态", "Connection"), tr("未连接", "Disconnected"), "BLE HID")
         metrics.addWidget(self.signal_tile)
         metrics.addWidget(self.layout_tile)
         metrics.addWidget(self.link_tile)
         self.layout.addLayout(metrics)
 
         mapping, mapping_body = self.card(
-            "按键映射", "把物理按键映射到功能或组合键", ("需要厂商协议", "red")
+            tr("按键映射", "Key mapping"),
+            tr("把物理按键映射到功能或组合键", "Assign functions or shortcuts to keys"),
+            (tr("需要厂商协议", "Needs vendor support"), "red"),
         )
         grid = QGridLayout()
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(6)
-        grid.addWidget(self._muted("物理按键"), 0, 0)
-        grid.addWidget(self._muted("映射功能"), 0, 1)
-        grid.addWidget(self._muted("状态"), 0, 2)
+        grid.addWidget(self._muted(tr("物理按键", "Key")), 0, 0)
+        grid.addWidget(self._muted(tr("映射功能", "Function")), 0, 1)
+        grid.addWidget(self._muted(tr("状态", "Status")), 0, 2)
         rows = (
-            ("F1 – F12", "媒体键 / 宏", "需要厂商配置工具"),
-            ("Caps Lock", "Ctrl / Esc", "系统可重映射"),
-            ("右侧 Alt", "Command / Win", "系统可重映射"),
-            ("Fn 组合键", "亮度 / 音量", "固件层控制"),
+            ("F1 – F12", tr("媒体键 / 宏", "Media keys / macros"), tr("需要厂商配置工具", "Vendor app required")),
+            ("Caps Lock", "Ctrl / Esc", tr("系统可重映射", "System mapping")),
+            (tr("右侧 Alt", "Right Alt"), "Command / Win", tr("系统可重映射", "System mapping")),
+            (tr("Fn 组合键", "Fn shortcuts"), tr("亮度 / 音量", "Brightness / volume"), tr("固件层控制", "Firmware")),
         )
         for index, (key, action, state) in enumerate(rows, start=1):
             grid.addWidget(QLabel(key), index, 0)
             value = QLabel(action)
-            value.setStyleSheet("color: #aebed6;")
+            value.setStyleSheet("color: %s;" % color("muted"))
             grid.addWidget(value, index, 1)
             status = QLabel(state)
             status.setObjectName("Faint")
@@ -84,10 +87,14 @@ class KeyboardPanel(ControlPanel):
         mapping_body.addLayout(grid)
 
         self.notice(
-            "背光与按键映射依赖厂商 HID/GATT 协议",
-            "标准 BLE HID 只定义输入报告，不定义背光或按键重映射。"
-            "Blueprint 层已预留 set_backlight() / set_key_mapping() 接口；"
-            "接入厂商协议后可替换为真实读写。",
+            tr("背光与按键映射依赖厂商 HID/GATT 协议", "Lighting and key mapping require a vendor HID or GATT protocol"),
+            tr(
+                "标准 BLE HID 只定义输入报告，不定义背光或按键重映射。"
+                "Blueprint 层已预留 set_backlight() / set_key_mapping() 接口；"
+                "接入厂商协议后可替换为真实读写。",
+                "Standard BLE HID does not define backlighting or key mapping. A compatible adapter can"
+                " use the set_backlight() and set_key_mapping() interfaces.",
+            ),
         )
 
     @staticmethod
@@ -99,7 +106,7 @@ class KeyboardPanel(ControlPanel):
     def refresh(self) -> None:
         self.signal_tile.set_value(
             "%d dBm" % self.device.rssi if self.device.rssi is not None else "—",
-            "信号强度",
+            "RSSI",
         )
         self.link_tile.set_value(self.device.state.label, self.device.transport.label)
         self.refresh_battery()
